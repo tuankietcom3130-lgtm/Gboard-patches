@@ -824,6 +824,13 @@ public final class GboardFrostedGlassRuntime {
             int radiusPx, int customOpacity, State state) {
         try {
             if (keyboardRoot == null) return false;
+            // Do not retain a legacy decor blur when the IME grows to full display height.
+            if (state.localRenderNode != null && !isBoundedSurface(window)) {
+                window.setBackgroundBlurRadius(0);
+                state.windowBlurApplied = false;
+                clearRenderNode(state);
+                state.applied = false;
+            }
             // Surface targets (and the navigation body tint) come from one discovery.
             ensureTargets(decor, keyboardRoot, state);
             // A theme can replace the background on the same View. Never use our own
@@ -859,8 +866,8 @@ public final class GboardFrostedGlassRuntime {
             // MiGlass is an optional native backend, never layered over the stock blur drawable.
             if (state.localBlurDrawable == null && state.localRenderNode == null
                     && !state.windowBackgroundChanged) {
-                if (state.miGlass.apply(window, keyboardRoot, shape, radiusPx,
-                        isBoundedKeyboardRoot(window, keyboardRoot), isBoundedSurface(window),
+                if (state.miGlass.apply(window, keyboardRoot, radiusPx,
+                        isBoundedKeyboardRoot(window, keyboardRoot),
                         canUseBackgroundBlur(window.getContext()))) {
                     state.applied = true;
                     return true;
@@ -868,9 +875,17 @@ public final class GboardFrostedGlassRuntime {
             } else {
                 GboardMiGlassStatus.report(window.getContext(), state.miGlass.decision());
             }
-            if (state.localRenderNode != null && state.localRenderRoot == keyboardRoot
+            if (state.localRenderNode != null && isBoundedSurface(window)
+                    && canUseWindowShape(window, keyboardRoot, shape, state.location)
+                    && state.localRenderRoot == keyboardRoot
                     && state.localRadiusPx == radiusPx && shape.sameGeometry(state.localShape)) {
                 return state.applied;
+            }
+            if (state.localRenderNode != null && !canUseWindowShape(window, keyboardRoot, shape, state.location)) {
+                window.setBackgroundBlurRadius(0);
+                state.windowBlurApplied = false;
+                clearRenderNode(state);
+                state.applied = false;
             }
             if (state.localBlurView == keyboardRoot && state.localBlurDrawable != null) {
                 if (state.localRadiusPx != radiusPx || !shape.sameGeometry(state.localShape)) {
@@ -920,6 +935,14 @@ public final class GboardFrostedGlassRuntime {
                         + shape.topLeft + "," + shape.topRight + ","
                         + shape.bottomLeft + "," + shape.bottomRight);
                 return true;
+            }
+            // HyperOS Test 7 proved that a decor RenderNode path does not constrain
+            // Window background blur on this ROM. Do not enter that fallback unless
+            // the entire window is a bounded keyboard surface with matching geometry.
+            if (!isBoundedSurface(window) || !canUseWindowShape(window, keyboardRoot, shape, state.location)) {
+                GboardMiGlassStatus.report(window.getContext(),
+                        state.miGlass.decision() + "; full-window fallback blocked");
+                return false;
             }
             View rootDecor = keyboardRoot.getRootView();
             if (rootDecor == null) {
