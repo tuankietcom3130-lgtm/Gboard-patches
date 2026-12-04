@@ -1,4 +1,4 @@
-name: Build Gboard MiGlass Test 5
+name: Build Gboard MiGlass Test 6
 on:
   push:
     branches: [miglass-test3]
@@ -22,24 +22,24 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :patches:buildAndroid generatePatchesList
-      - name: Verify Test 5 runtime in primary bundle
+      - name: Verify Test 6 runtime in primary bundle
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          p = Path("patches/build/libs/patches-4.7.2-miglass.5.mpp")
+          p = Path("patches/build/libs/patches-4.7.3-miglass.6.mpp")
           assert p.is_file(), p
           with zipfile.ZipFile(p) as z:
               dex = z.read("extensions/gboard-patches.rve")
-              for marker in (b"GboardMiGlass5", b"GboardMiGlassStatus", b"MiGlass T5"):
+              for marker in (b"GboardMiGlass6", b"GboardMiGlassStatus", b"MiGlass T6"):
                   assert marker in dex, marker
-          print("Verified MiGlass Test 5 extension markers:", p)
+          print("Verified MiGlass Test 6 extension markers:", p)
           PY
       - name: Upload patch bundle
         uses: actions/upload-artifact@v4
         with:
-          name: Gboard-MiGlass-Test5-Morphe
+          name: Gboard-MiGlass-Test6-Morphe
           if-no-files-found: error
           path: |
-            patches/build/libs/patches-4.7.2-miglass.5.mpp
+            patches/build/libs/patches-4.7.3-miglass.6.mpp
             patches-list.json

@@ -18,9 +18,9 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 /** Local-only diagnostic for the render backend, not keyboard input or editor data. */
 final class GboardMiGlassStatus {
-    static final String TAG = "GboardMiGlass5";
-    static final String BUILD = "MiGlass Test 5";
-    private static final String FILE = "miglass-test5-status.txt";
+    static final String TAG = "GboardMiGlass6";
+    static final String BUILD = "MiGlass Test 6";
+    private static final String FILE = "miglass-test6-status.txt";
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor();
     private static String last;
 
@@ -83,12 +83,16 @@ final class GboardMiGlassStatus {
             Method method = View.class.getDeclaredMethod("getMiSupportedMaterialTypes", String.class);
             method.setAccessible(true);
             String pkg = context.getPackageName();
-            int mask = (Integer) method.invoke(new View(context), pkg);
+            View probe = new View(context);
+            int mask = (Integer) method.invoke(probe, pkg);
+            Method passMethod = View.class.getDeclaredMethod("isPassWindowBlurWhitelisted", String.class);
+            passMethod.setAccessible(true);
+            boolean pass = Boolean.TRUE.equals(passMethod.invoke(probe, pkg));
             WindowManager manager = context.getSystemService(WindowManager.class);
             boolean cross = manager != null && manager.isCrossWindowBlurEnabled();
             return pkg + "\nmask=0x" + Integer.toHexString(mask)
                     + " | MiGlass " + ((mask & 8) != 0 ? "allowed" : "not allowed")
-                    + " | cross-window blur=" + cross;
+                    + " | pass_blur=" + pass + " | cross-window blur=" + cross;
         } catch (Throwable failure) {
             return "Material probe unavailable: " + reason(failure);
         }

@@ -17,6 +17,7 @@ import java.lang.reflect.Method;
 final class GboardMiGlassBackend {
     static final String TAG = GboardMiGlassStatus.TAG;
     private static final int GLASS_MASK = 0x08;
+    private static final int PASS_MASK = 0x01;
     private static final int SMALL = 60, LARGE = 200;
     private static final int[] LIGHT = {
         0x3f800000, 0x3f800000, 0x3f333333, 0x3f800000, 0x3e99999a, 0x40200000, 0x3e99999a,
@@ -67,6 +68,27 @@ final class GboardMiGlassBackend {
     private static int getMode(View view, String name) throws ReflectiveOperationException {
         return (Integer) call(view, name, new Class<?>[0]);
     }
+    private static boolean passEnabled(View view) throws ReflectiveOperationException {
+        return Boolean.TRUE.equals(call(view, "getPassWindowBlurEnabled", new Class<?>[0]));
+    }
+    private static boolean setPassEnabled(View view, boolean enabled) throws ReflectiveOperationException {
+        return Boolean.TRUE.equals(call(view, "setPassWindowBlurEnabled",
+                new Class<?>[]{boolean.class}, enabled));
+    }
+    private static String textureState(Object viewRoot, View view) {
+        try {
+            Object map = getField(viewRoot, viewRoot.getClass(), "mTextureStateMap");
+            boolean registered = map instanceof java.util.Map<?, ?> entries
+                    && Boolean.TRUE.equals(entries.get(view));
+            Object visible = getField(viewRoot, viewRoot.getClass(), "mTextureVis");
+            Object sf = getField(viewRoot, viewRoot.getClass(), "mLastSfState");
+            boolean textureReady = getField(viewRoot, viewRoot.getClass(), "mSurTex") != null;
+            return ", registered=" + registered + ", textureVisible=" + visible
+                    + ", sfState=" + sf + ", textureReady=" + textureReady;
+        } catch (Throwable ignored) {
+            return ", texture state unavailable";
+        }
+    }
     private static boolean setWindowType(View view, int type) throws ReflectiveOperationException {
         return Boolean.TRUE.equals(call(view, "setMiBlurWinType", new Class<?>[]{int.class}, type));
     }
@@ -88,7 +110,9 @@ final class GboardMiGlassBackend {
         private int windowRadius;
         private boolean windowBoundedAtApply;
         private int previousBackgroundMode, previousViewMode, previousWindowType;
-        private boolean touched, touchedWindowType, touchedWindowBlur, applied;
+        private boolean touched, touchedWindowType, touchedWindowBlur, touchedPassBlur, applied;
+        private boolean previousPassBlur;
+        private long generation;
         private View attemptedRoot;
         private IBinder attemptedToken;
         private boolean attemptedDark;
@@ -139,6 +163,12 @@ final class GboardMiGlassBackend {
                 if ((mask & GLASS_MASK) == 0) {
                     return refuse(window, "material mask=0x" + Integer.toHexString(mask) + " lacks glass bit 0x08");
                 }
+                if ((mask & PASS_MASK) == 0
+                        || !Boolean.TRUE.equals(call(root, "isPassWindowBlurWhitelisted",
+                                new Class<?>[]{String.class}, root.getContext().getPackageName()))) {
+                    return refuse(window, "material mask=0x" + Integer.toHexString(mask)
+                            + " lacks pass_blur bit 0x01 or pass blur is not admitted");
+                }
                 // Do not replace a material already owned by another component; its shader cannot be read back.
                 if (getInt(root, "mMaterialType") != 0 || getInt(root, "mGlassSmallRadius") != 0
                         || getInt(root, "mGlassBigRadius") != 0) {
@@ -146,6 +176,7 @@ final class GboardMiGlassBackend {
                 }
                 int bg = getMode(root, "getMiBackgroundBlurMode");
                 int view = getMode(root, "getMiViewBlurMode");
+                boolean pass = passEnabled(root);
                 Object viewRoot = call(root, "getViewRootImpl", new Class<?>[0]);
                 if (viewRoot == null) return refuse(window, "ViewRootImpl missing");
                 int type = (Integer) getField(viewRoot, viewRoot.getClass(), "mMiBlurWinType");
@@ -155,15 +186,24 @@ final class GboardMiGlassBackend {
                 previousBackgroundMode = bg;
                 previousViewMode = view;
                 previousWindowType = type;
+                previousPassBlur = pass;
                 touched = true;
+                // Register the measured keyboard View with Xiaomi's cross-window
+                // backdrop producer, using the ROM's normal package admission API.
+                // Do not use force-enable or modify the global filter.
+                touchedWindowType = true;
+                if (!setWindowType(root, 1)) throw new IllegalStateException("setMiBlurWinType rejected");
+                if (!pass) {
+                    touchedPassBlur = true;
+                    if (!setPassEnabled(root, true) || !passEnabled(root))
+                        throw new IllegalStateException("setPassWindowBlurEnabled rejected");
+                }
                 // Same material sequence as MIUI's popupview-glass helper.
                 setInt(root, "setMiBackgroundBlurMode", 1);
                 setInt(root, "setMiViewBlurMode", 1);
                 setInt(root, "setMiViewMaterialType", 1);
                 setRadii(root, SMALL, LARGE);
                 setShader(root, profile(night));
-                touchedWindowType = true;
-                if (!setWindowType(root, 1)) throw new IllegalStateException("setMiBlurWinType rejected");
                 // Material belongs to the measured keyboard RenderNode. A fullscreen
                 // IME decor must never receive whole-Window background blur.
                 if (windowBounded) {
@@ -175,16 +215,26 @@ final class GboardMiGlassBackend {
                 if (getInt(root, "mMaterialType") != 1 || getInt(root, "mGlassSmallRadius") != SMALL
                         || getInt(root, "mGlassBigRadius") != LARGE
                         || getMode(root, "getMiBackgroundBlurMode") != 1
-                        || getMode(root, "getMiViewBlurMode") != 1) {
+                        || getMode(root, "getMiViewBlurMode") != 1 || !passEnabled(root)) {
                     throw new IllegalStateException("native state readback rejected");
                 }
                 root.invalidate();
                 applied = true;
-                decision = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
+                final String accepted = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
                         + ", dark=" + night + ", radius=" + radius
                         + ", root=" + root.getWidth() + "x" + root.getHeight()
-                        + ", windowBlur=" + windowBounded + ". Verify compositor visually.";
+                        + ", windowBlur=" + windowBounded + ", passBlur=true";
+                decision = accepted + textureState(viewRoot, root);
                 GboardMiGlassStatus.report(window.getContext(), decision);
+                final long ticket = ++generation;
+                // The SurfaceTexture may be delivered asynchronously by the compositor.
+                // Recheck once after registration; never wait or block the first frame.
+                root.postDelayed(() -> {
+                    if (!applied || generation != ticket || target != root
+                            || root.getWindowToken() != currentToken) return;
+                    decision = accepted + textureState(viewRoot, root);
+                    GboardMiGlassStatus.report(window.getContext(), decision);
+                }, 180);
                 return true;
             } catch (Throwable failure) {
                 Log.w(TAG, "MiGlass unavailable; keeping upstream Frosted Glass", failure);
@@ -194,6 +244,7 @@ final class GboardMiGlassBackend {
         }
 
         private void release(Window window) {
+            ++generation;
             View old = target;
             if (old != null && touched) {
                 // Xiaomi LR1/d;->y converts null to float[0] for resetting its shader.
@@ -202,6 +253,7 @@ final class GboardMiGlassBackend {
                 step(() -> setInt(old, "setMiViewMaterialType", 0));
                 step(() -> setInt(old, "setMiViewBlurMode", previousViewMode));
                 step(() -> setInt(old, "setMiBackgroundBlurMode", previousBackgroundMode));
+                if (touchedPassBlur) step(() -> setPassEnabled(old, previousPassBlur));
                 if (touchedWindowType && old.getWindowToken() == token)
                     step(() -> setWindowType(old, previousWindowType));
                 step(old::invalidate);
@@ -210,7 +262,7 @@ final class GboardMiGlassBackend {
             if (touched) Log.i(TAG, "MiGlass native state released");
             target = null;
             token = null;
-            touched = touchedWindowType = touchedWindowBlur = applied = false;
+            touched = touchedWindowType = touchedWindowBlur = touchedPassBlur = applied = false;
         }
         void clear(Window window) {
             release(window);
