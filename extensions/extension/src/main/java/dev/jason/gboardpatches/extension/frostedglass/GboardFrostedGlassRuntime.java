@@ -120,8 +120,10 @@ public final class GboardFrostedGlassRuntime {
             synchronized (STATES) {
                 CONFIGURED_EXCLUSIONS.put(window, fullscreen || candidatesOnly);
             }
+            GboardMiGlassStatus.report(context, "IME configured; awaiting render");
             if (!GboardFrostedGlassSettingsRuntime.isEnabled()
                     || fullscreen || candidatesOnly || context == null) {
+                GboardMiGlassStatus.report(context, "IME configured: Frosted Glass disabled or excluded");
                 disable(window);
                 return;
             }
@@ -146,8 +148,10 @@ public final class GboardFrostedGlassRuntime {
             if (window == null) {
                 return;
             }
+            GboardMiGlassStatus.report(service, "IME shown; awaiting render");
             if (!GboardFrostedGlassSettingsRuntime.isEnabled()
                     || isSurfaceExcluded(window, service)) {
+                GboardMiGlassStatus.report(service, "IME shown: Frosted Glass disabled or fullscreen/candidates-only");
                 disable(window);
                 return;
             }
@@ -502,7 +506,10 @@ public final class GboardFrostedGlassRuntime {
             // The first window layout can precede InputView inflation. Keep the observer
             // alive until the semantic root arrives instead of disposing this session.
             View root = resolveKeyboardRoot(decor, state);
-            if (root == null || !root.isAttachedToWindow()) return;
+            if (root == null || !root.isAttachedToWindow()) {
+                GboardMiGlassStatus.report(context, "Waiting for semantic keyboard root");
+                return;
+            }
             if (state.windowBackgroundChanged && state.windowBlurRoot == root) {
                 GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
                 if (canUseBackgroundBlur(context) && isBoundedSurface(window)
@@ -820,7 +827,10 @@ public final class GboardFrostedGlassRuntime {
                     && state.localBlurDrawable != null
                     ? state.localOriginalBackground : keyboardRoot.getBackground();
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(keyboardRoot, original);
-            if (shape == null) return false;
+            if (shape == null) {
+                GboardMiGlassStatus.report(window.getContext(), "MiGlass fallback: keyboard shape unavailable");
+                return false;
+            }
             // The lower edge is internal when the glass continues into the nav area.
             // Use a session-owned shape; never rewrite the theme or its saved radii.
             boolean joined = false;
@@ -837,11 +847,14 @@ public final class GboardFrostedGlassRuntime {
             applyThemeOpacity(decor, keyboardRoot, customOpacity, state);
             // MiGlass is an optional native backend, never layered over the stock blur drawable.
             if (state.localBlurDrawable == null && state.localRenderNode == null
-                    && !state.windowBackgroundChanged
-                    && state.miGlass.apply(window, keyboardRoot, radiusPx,
-                            isBoundedSurface(window), canUseBackgroundBlur(window.getContext()))) {
-                state.applied = true;
-                return true;
+                    && !state.windowBackgroundChanged) {
+                if (state.miGlass.apply(window, keyboardRoot, radiusPx,
+                        isBoundedSurface(window), canUseBackgroundBlur(window.getContext()))) {
+                    state.applied = true;
+                    return true;
+                }
+            } else {
+                GboardMiGlassStatus.report(window.getContext(), state.miGlass.decision());
             }
             if (state.localRenderNode != null && state.localRenderRoot == keyboardRoot
                     && state.localRadiusPx == radiusPx && shape.sameGeometry(state.localShape)) {

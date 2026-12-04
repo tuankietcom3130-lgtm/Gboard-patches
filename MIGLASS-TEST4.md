@@ -1,0 +1,3 @@
+# MiGlass Test 4
+
+Distinct local Morphe version 4.7.1-miglass.4. Import only the primary .mpp from the Test 4 workflow; do not select the upstream 4.7.0 bundle. The settings page now has a visible MiGlass T4 marker, a read-only material-mask probe and the last IME render decision, saved locally without typing/editor data. No framework/whitelist changes. Existing Frosted Glass fallback is preserved. This is a diagnostic update, not proof of native compositor rendering. Read mask and last IME render status after opening the keyboard. CI verifies Test 4 strings exist inside the bundled extension DEX before uploading only the main .mpp.

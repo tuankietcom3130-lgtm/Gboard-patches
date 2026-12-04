@@ -53,7 +53,7 @@ public final class GboardFrostedGlassSettingsFeature
     private final String faqFlickeringTitle;
 
     public GboardFrostedGlassSettingsFeature(Context context) {
-        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title);
+        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / MiGlass T4";
         entrySummary = text(context, R.string.gboard_patches_frosted_glass_summary);
         headerBadge = text(context, R.string.gboard_patches_header_badge);
         errorTitle = text(context, R.string.gboard_patches_frosted_glass_error_title);
@@ -121,6 +121,12 @@ public final class GboardFrostedGlassSettingsFeature
             int opacity = GboardFrostedGlassSettings.readCustomOpacity(preferences);
             java.util.List<GboardPatchesSettingsContract.Row> rows =
                     new java.util.ArrayList<>();
+            rows.add(new GboardPatchesSettingsContract.InfoRow(
+                    GboardMiGlassStatus.BUILD, GboardMiGlassStatus.probe(context), true));
+            rows.add(new GboardPatchesSettingsContract.InfoRow(
+                    "Last IME render status", GboardMiGlassStatus.read(context), true));
+            rows.add(new GboardPatchesSettingsContract.ActionRow(
+                    "Refresh MiGlass status", "", true, () -> GboardPatchesSettingsContract.refresh(host)));
             rows.add(new GboardPatchesSettingsContract.ToggleRow(
                     enabledTitle, enabledSummary, true, enabled, value -> {
                         if (!GboardFrostedGlassSettings.writeEnabled(context, value)) {

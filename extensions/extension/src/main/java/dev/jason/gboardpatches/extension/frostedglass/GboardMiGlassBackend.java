@@ -15,7 +15,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 final class GboardMiGlassBackend {
-    static final String TAG = "GboardMiGlass3";
+    static final String TAG = GboardMiGlassStatus.TAG;
     private static final int GLASS_MASK = 0x08;
     private static final int SMALL = 60, LARGE = 200;
     private static final int[] LIGHT = {
@@ -91,12 +91,20 @@ final class GboardMiGlassBackend {
         private View attemptedRoot;
         private IBinder attemptedToken;
         private boolean attemptedDark;
+        private String decision = "MiGlass not attempted";
+
+        String decision() { return decision; }
+        private boolean refuse(Window window, String reason) {
+            decision = "MiGlass fallback: " + reason;
+            GboardMiGlassStatus.report(window.getContext(), decision);
+            return false;
+        }
 
         boolean apply(Window window, View root, int radius, boolean bounded, boolean crossWindowBlur) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return refuse(window, "Android API below 31");
             if (root == null || !root.isAttachedToWindow() || root.getWidth() <= 0 || root.getHeight() <= 0) {
                 clear(window);
-                return false;
+                return refuse(window, "keyboard root not attached or not measured");
             }
             IBinder currentToken = root.getWindowToken();
             boolean night = (root.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
@@ -104,13 +112,19 @@ final class GboardMiGlassBackend {
             if (!bounded || !crossWindowBlur || currentToken == null || radius <= 0
                     || !"com.google.android.inputmethod.latin".equals(root.getContext().getPackageName())) {
                 clear(window);
-                return false;
+                return refuse(window, "bounded=" + bounded + ", crossWindowBlur=" + crossWindowBlur
+                        + ", attachedToken=" + (currentToken != null) + ", radius=" + radius
+                        + ", package=" + root.getContext().getPackageName());
             }
             if (applied && target == root && token == currentToken && dark == night && windowRadius == radius) {
+                GboardMiGlassStatus.report(window.getContext(), decision);
                 return true;
             }
             if (touched || applied) clear(window);
-            if (attemptedRoot == root && attemptedToken == currentToken && attemptedDark == night) return false;
+            if (attemptedRoot == root && attemptedToken == currentToken && attemptedDark == night) {
+                GboardMiGlassStatus.report(window.getContext(), decision);
+                return false;
+            }
             attemptedRoot = root;
             attemptedToken = currentToken;
             attemptedDark = night;
@@ -119,19 +133,17 @@ final class GboardMiGlassBackend {
                         root.getContext().getPackageName());
                 Log.i(TAG, "material mask=0x" + Integer.toHexString(mask) + " dark=" + night);
                 if ((mask & GLASS_MASK) == 0) {
-                    Log.w(TAG, "MiGlass not admitted; keeping upstream Frosted Glass");
-                    return false;
+                    return refuse(window, "material mask=0x" + Integer.toHexString(mask) + " lacks glass bit 0x08");
                 }
                 // Do not replace a material already owned by another component; its shader cannot be read back.
                 if (getInt(root, "mMaterialType") != 0 || getInt(root, "mGlassSmallRadius") != 0
                         || getInt(root, "mGlassBigRadius") != 0) {
-                    Log.w(TAG, "existing material; keeping upstream Frosted Glass");
-                    return false;
+                    return refuse(window, "root already has a material");
                 }
                 int bg = getMode(root, "getMiBackgroundBlurMode");
                 int view = getMode(root, "getMiViewBlurMode");
                 Object viewRoot = call(root, "getViewRootImpl", new Class<?>[0]);
-                if (viewRoot == null) return false;
+                if (viewRoot == null) return refuse(window, "ViewRootImpl missing");
                 int type = (Integer) getField(viewRoot, viewRoot.getClass(), "mMiBlurWinType");
                 target = root;
                 token = currentToken;
@@ -160,12 +172,14 @@ final class GboardMiGlassBackend {
                 }
                 root.invalidate();
                 applied = true;
-                Log.i(TAG, "MiGlass state accepted; compositor output requires device verification");
+                decision = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
+                        + ", dark=" + night + ", radius=" + radius + ". Verify compositor visually.";
+                GboardMiGlassStatus.report(window.getContext(), decision);
                 return true;
             } catch (Throwable failure) {
                 Log.w(TAG, "MiGlass unavailable; keeping upstream Frosted Glass", failure);
                 release(window); // Keep failure cached for this root/token/theme.
-                return false;
+                return refuse(window, GboardMiGlassStatus.reason(failure));
             }
         }
 
