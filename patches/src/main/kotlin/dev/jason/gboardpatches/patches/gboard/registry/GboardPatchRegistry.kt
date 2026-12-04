@@ -892,8 +892,8 @@ val gboardZhuyinBottomRowWeightPatch = gboardPublicResourcePatch(
 val gboardPackageRenamePatch = gboardPublicResourcePatch(
     featureId = "package_rename",
     name = "Package Rename",
-    description = "將套件名稱改成可自訂的值(預設 dev.jason.com...latin)，並可自訂 App 名稱，以便共存安裝\n" +
-        "Rename the package to a configurable name (default dev.jason.com...latin) and allow a " +
+    description = "將套件名稱改成可自訂的值(預設官方套件名稱)，並可自訂 App 名稱，以便共存安裝\n" +
+        "Rename the package to a configurable name (default official package) and allow a " +
         "custom app name so it can be installed alongside the official Gboard.",
     default = true
 ) {
@@ -901,7 +901,7 @@ val gboardPackageRenamePatch = gboardPublicResourcePatch(
 
     val appDisplayName = stringOption(
         key = "app_display_name",
-        default = "GboardWu",
+        default = "Gboard",
         values = linkedMapOf(
             "Gboard" to "Gboard",
             "Gboard Dev" to "Gboard Dev",
@@ -918,7 +918,7 @@ val gboardPackageRenamePatch = gboardPublicResourcePatch(
 
     val packageName = stringOption(
         key = "package_name",
-        default = GBOARD_DEFAULT_PATCHED_PACKAGE_NAME,
+        default = GBOARD_PACKAGE_NAME,
         values = linkedMapOf(
             GBOARD_DEFAULT_PATCHED_PACKAGE_NAME to GBOARD_DEFAULT_PATCHED_PACKAGE_NAME,
             GBOARD_PACKAGE_NAME to GBOARD_PACKAGE_NAME,

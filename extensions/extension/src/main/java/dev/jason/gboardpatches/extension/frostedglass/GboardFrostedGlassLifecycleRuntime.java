@@ -12,18 +12,21 @@ public final class GboardFrostedGlassLifecycleRuntime {
     }
 
     public static void afterConfigureWindow(Window window, boolean fullscreen, boolean candidatesOnly) {
+        android.util.Log.i(GboardMiGlassBackend.TAG, "lifecycle configure");
         if (!supported()) return;
         try {
             GboardFrostedGlassRuntime.afterConfigureWindow(window, fullscreen, candidatesOnly);
         } catch (Throwable ignored) { /* Stock window configuration stays in effect. */ }
     }
     public static void onInputViewStarted(Object receiver) {
+        android.util.Log.i(GboardMiGlassBackend.TAG, "lifecycle shown");
         if (!supported()) return;
         try {
             GboardFrostedGlassRuntime.onWindowShown(receiver);
         } catch (Throwable ignored) { /* Never affect showing the IME. */ }
     }
     public static void onInputWindowHidden(Object receiver) {
+        android.util.Log.i(GboardMiGlassBackend.TAG, "lifecycle hidden");
         if (!supported()) return;
         try {
             GboardFrostedGlassRuntime.onWindowHidden(receiver);

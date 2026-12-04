@@ -835,6 +835,14 @@ public final class GboardFrostedGlassRuntime {
             }
             if (joined) shape = shape.withoutBottomCorners();
             applyThemeOpacity(decor, keyboardRoot, customOpacity, state);
+            // MiGlass is an optional native backend, never layered over the stock blur drawable.
+            if (state.localBlurDrawable == null && state.localRenderNode == null
+                    && !state.windowBackgroundChanged
+                    && state.miGlass.apply(window, keyboardRoot, radiusPx,
+                            isBoundedSurface(window), canUseBackgroundBlur(window.getContext()))) {
+                state.applied = true;
+                return true;
+            }
             if (state.localRenderNode != null && state.localRenderRoot == keyboardRoot
                     && state.localRadiusPx == radiusPx && shape.sameGeometry(state.localShape)) {
                 return state.applied;
@@ -1419,6 +1427,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void clearBlurEffects(Window window, State state) {
+        cleanupStep(() -> state.miGlass.clear(window));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && state.windowBlurApplied) {
             cleanupStep(() -> window.setBackgroundBlurRadius(0));
             state.windowBlurApplied = false;
@@ -1744,6 +1753,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static final class State {
+        final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
         final NavigationSurface navigation = new NavigationSurface();
         final Drawable originalBackground;
         final int originalWidth;

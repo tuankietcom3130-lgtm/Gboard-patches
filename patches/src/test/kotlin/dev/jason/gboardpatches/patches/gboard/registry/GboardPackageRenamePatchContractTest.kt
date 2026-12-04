@@ -27,8 +27,8 @@ class GboardPackageRenamePatchContractTest {
         val packageOption = patch.options[PACKAGE_NAME_OPTION_KEY]
         assertEquals(PACKAGE_NAME_OPTION_TITLE, packageOption.title)
         assertEquals(PACKAGE_NAME_OPTION_DESCRIPTION, packageOption.description)
-        assertEquals(GBOARD_DEFAULT_PATCHED_PACKAGE_NAME, packageOption.default)
-        assertEquals(GBOARD_DEFAULT_PATCHED_PACKAGE_NAME, packageOption.value)
+        assertEquals(GBOARD_PACKAGE_NAME, packageOption.default)
+        assertEquals(GBOARD_PACKAGE_NAME, packageOption.value)
         assertTrue(packageOption.required)
         assertEquals("kotlin.String", packageOption.type.toString())
         assertEquals(
@@ -89,7 +89,7 @@ class GboardPackageRenamePatchContractTest {
             .asJsonObject
         assertEquals(PACKAGE_NAME_OPTION_TITLE, packageOption.get("title").asString)
         assertEquals(PACKAGE_NAME_OPTION_DESCRIPTION, packageOption.get("description").asString)
-        assertEquals(GBOARD_DEFAULT_PATCHED_PACKAGE_NAME, packageOption.get("default").asString)
+        assertEquals(GBOARD_PACKAGE_NAME, packageOption.get("default").asString)
         assertEquals(
             listOf(
                 GBOARD_DEFAULT_PATCHED_PACKAGE_NAME to GBOARD_DEFAULT_PATCHED_PACKAGE_NAME,
@@ -148,8 +148,8 @@ class GboardPackageRenamePatchContractTest {
     private companion object {
         const val TARGET_VERSION = "18.5.4.993608717-release-arm64-v8a"
         const val PACKAGE_RENAME_DESCRIPTION =
-            "將套件名稱改成可自訂的值(預設 dev.jason.com...latin)，並可自訂 App 名稱，以便共存安裝\n" +
-                "Rename the package to a configurable name (default dev.jason.com...latin) and " +
+            "將套件名稱改成可自訂的值(預設官方套件名稱)，並可自訂 App 名稱，以便共存安裝\n" +
+                "Rename the package to a configurable name (default official package) and " +
                 "allow a custom app name so it can be installed alongside the official Gboard."
         const val PACKAGE_NAME_OPTION_KEY = "package_name"
         const val PACKAGE_NAME_OPTION_TITLE = "套件名稱 / Package name"
@@ -164,7 +164,7 @@ class GboardPackageRenamePatchContractTest {
         const val APP_DISPLAY_NAME_OPTION_KEY = "app_display_name"
         const val APP_DISPLAY_NAME_OPTION_TITLE = "App 名稱 / App name"
         const val APP_DISPLAY_NAME_OPTION_DESCRIPTION = ""
-        const val APP_DISPLAY_NAME_DEFAULT = "GboardWu"
+        const val APP_DISPLAY_NAME_DEFAULT = "Gboard"
         val APP_DISPLAY_NAME_PRESETS = linkedMapOf(
             "Gboard" to "Gboard",
             "Gboard Dev" to "Gboard Dev",

@@ -1,0 +1,32 @@
+name: Build Gboard MiGlass Test 3
+on:
+  push:
+    branches: [miglass-test3]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build Morphe bundle
+        env:
+          GITHUB_ACTOR: ${{ github.repository_owner }}
+          GITHUB_TOKEN: ${{ secrets.MORPHE_PACKAGES_TOKEN || github.token }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :patches:buildAndroid generatePatchesList
+      - name: Upload patch bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gboard-MiGlass-Test3-Morphe
+          if-no-files-found: error
+          path: |
+            patches/build/libs/*.mpp
+            patches-list.json
