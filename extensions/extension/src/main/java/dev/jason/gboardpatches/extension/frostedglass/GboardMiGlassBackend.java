@@ -86,6 +86,7 @@ final class GboardMiGlassBackend {
         private IBinder token;
         private boolean dark;
         private int windowRadius;
+        private boolean windowBoundedAtApply;
         private int previousBackgroundMode, previousViewMode, previousWindowType;
         private boolean touched, touchedWindowType, touchedWindowBlur, applied;
         private View attemptedRoot;
@@ -100,7 +101,8 @@ final class GboardMiGlassBackend {
             return false;
         }
 
-        boolean apply(Window window, View root, int radius, boolean bounded, boolean crossWindowBlur) {
+        boolean apply(Window window, View root, int radius, boolean rootBounded,
+                boolean windowBounded, boolean crossWindowBlur) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return refuse(window, "Android API below 31");
             if (root == null || !root.isAttachedToWindow() || root.getWidth() <= 0 || root.getHeight() <= 0) {
                 clear(window);
@@ -109,14 +111,16 @@ final class GboardMiGlassBackend {
             IBinder currentToken = root.getWindowToken();
             boolean night = (root.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            if (!bounded || !crossWindowBlur || currentToken == null || radius <= 0
+            if (!rootBounded || !crossWindowBlur || currentToken == null || radius <= 0
                     || !"com.google.android.inputmethod.latin".equals(root.getContext().getPackageName())) {
                 clear(window);
-                return refuse(window, "bounded=" + bounded + ", crossWindowBlur=" + crossWindowBlur
+                return refuse(window, "rootBounded=" + rootBounded + ", windowBounded=" + windowBounded
+                        + ", crossWindowBlur=" + crossWindowBlur
                         + ", attachedToken=" + (currentToken != null) + ", radius=" + radius
                         + ", package=" + root.getContext().getPackageName());
             }
-            if (applied && target == root && token == currentToken && dark == night && windowRadius == radius) {
+            if (applied && target == root && token == currentToken && dark == night
+                    && windowRadius == radius && windowBoundedAtApply == windowBounded) {
                 GboardMiGlassStatus.report(window.getContext(), decision);
                 return true;
             }
@@ -160,9 +164,13 @@ final class GboardMiGlassBackend {
                 setShader(root, profile(night));
                 touchedWindowType = true;
                 if (!setWindowType(root, 1)) throw new IllegalStateException("setMiBlurWinType rejected");
-                // Upstream Xiaomi RenderNode fallback also activates the Window compositor blur.
-                touchedWindowBlur = true;
-                setWindowBlurRadius(window, radius);
+                // Material belongs to the measured keyboard RenderNode. A fullscreen
+                // IME decor must never receive whole-Window background blur.
+                if (windowBounded) {
+                    touchedWindowBlur = true;
+                    setWindowBlurRadius(window, radius);
+                }
+                windowBoundedAtApply = windowBounded;
                 windowRadius = radius;
                 if (getInt(root, "mMaterialType") != 1 || getInt(root, "mGlassSmallRadius") != SMALL
                         || getInt(root, "mGlassBigRadius") != LARGE
@@ -173,7 +181,9 @@ final class GboardMiGlassBackend {
                 root.invalidate();
                 applied = true;
                 decision = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
-                        + ", dark=" + night + ", radius=" + radius + ". Verify compositor visually.";
+                        + ", dark=" + night + ", radius=" + radius
+                        + ", root=" + root.getWidth() + "x" + root.getHeight()
+                        + ", windowBlur=" + windowBounded + ". Verify compositor visually.";
                 GboardMiGlassStatus.report(window.getContext(), decision);
                 return true;
             } catch (Throwable failure) {

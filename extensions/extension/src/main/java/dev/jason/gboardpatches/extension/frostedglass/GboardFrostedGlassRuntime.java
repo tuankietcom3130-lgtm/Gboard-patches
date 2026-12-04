@@ -570,6 +570,17 @@ public final class GboardFrostedGlassRuntime {
                 && surfaceHeight < Math.round(displayHeight * 0.80f);
     }
 
+    private static boolean isBoundedKeyboardRoot(Window window, View root) {
+        if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) return false;
+        DisplayMetrics metrics = new DisplayMetrics();
+        try {
+            window.getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+        } catch (Throwable ignored) {
+            metrics.heightPixels = window.getDecorView().getHeight();
+        }
+        return isBoundedSurface(root.getHeight(), metrics.heightPixels);
+    }
+
     private static boolean isBoundedSurface(Window window) {
         View decor = window.getDecorView();
         if (decor == null || decor.getHeight() <= 0) {
@@ -849,7 +860,8 @@ public final class GboardFrostedGlassRuntime {
             if (state.localBlurDrawable == null && state.localRenderNode == null
                     && !state.windowBackgroundChanged) {
                 if (state.miGlass.apply(window, keyboardRoot, radiusPx,
-                        isBoundedSurface(window), canUseBackgroundBlur(window.getContext()))) {
+                        isBoundedKeyboardRoot(window, keyboardRoot), isBoundedSurface(window),
+                        canUseBackgroundBlur(window.getContext()))) {
                     state.applied = true;
                     return true;
                 }
