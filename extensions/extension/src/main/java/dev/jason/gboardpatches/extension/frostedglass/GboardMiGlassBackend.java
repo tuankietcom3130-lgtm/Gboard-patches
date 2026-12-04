@@ -116,13 +116,24 @@ final class GboardMiGlassBackend {
         private boolean attemptedDark;
         private String decision = "MiGlass not attempted";
         private String scope = "";
+        private final boolean ownsWindowType;
+        private final boolean publishesStatus;
+
+        Session() { this(true, true); }
+        Session(boolean ownsWindowType, boolean publishesStatus) {
+            this.ownsWindowType = ownsWindowType;
+            this.publishesStatus = publishesStatus;
+        }
+        void report(Window window) {
+            if (publishesStatus) GboardMiGlassStatus.report(window.getContext(), decision());
+        }
 
         boolean isActive() { return applied; }
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope); }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
-            GboardMiGlassStatus.report(window.getContext(), decision());
+            report(window);
             return false;
         }
 
@@ -146,12 +157,12 @@ final class GboardMiGlassBackend {
             }
             if (applied && target == root && token == currentToken && dark == night
                     && localRadius == radius) {
-                GboardMiGlassStatus.report(window.getContext(), decision());
+                report(window);
                 return true;
             }
             if (touched || applied) clear(window);
             if (attemptedRoot == root && attemptedToken == currentToken && attemptedDark == night) {
-                GboardMiGlassStatus.report(window.getContext(), decision());
+                report(window);
                 return false;
             }
             attemptedRoot = root;
@@ -194,8 +205,12 @@ final class GboardMiGlassBackend {
                 // Register the measured keyboard View with Xiaomi's cross-window
                 // backdrop producer, using the ROM's normal package admission API.
                 // Do not use force-enable or modify the global filter.
-                touchedWindowType = true;
-                if (!setWindowType(root, 1)) throw new IllegalStateException("setMiBlurWinType rejected");
+                if (ownsWindowType) {
+                    touchedWindowType = true;
+                    if (!setWindowType(root, 1)) throw new IllegalStateException("setMiBlurWinType rejected");
+                } else if (type != 1) {
+                    throw new IllegalStateException("primary MiGlass window type not active");
+                }
                 if (!pass) {
                     touchedPassBlur = true;
                     if (!setPassEnabled(root, true) || !passEnabled(root))
@@ -228,7 +243,7 @@ final class GboardMiGlassBackend {
                         + ", glassRadii=" + small + "/" + large
                         + ", windowBlur=false, passBlur=true";
                 decision = accepted + textureState(viewRoot, root);
-                GboardMiGlassStatus.report(window.getContext(), decision());
+                report(window);
                 final long ticket = ++generation;
                 // The SurfaceTexture may be delivered asynchronously by the compositor.
                 // Recheck once after registration; never wait or block the first frame.
@@ -236,7 +251,7 @@ final class GboardMiGlassBackend {
                     if (!applied || generation != ticket || target != root
                             || root.getWindowToken() != currentToken) return;
                     decision = accepted + textureState(viewRoot, root);
-                    GboardMiGlassStatus.report(window.getContext(), decision());
+                    report(window);
                 }, 180);
                 return true;
             } catch (Throwable failure) {

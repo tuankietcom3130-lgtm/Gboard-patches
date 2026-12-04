@@ -617,34 +617,12 @@ public final class GboardFrostedGlassRuntime {
     private static boolean applyMiuiLocalBlur(Window window, View decor, View root, int radiusPx,
             int customOpacity, State state) {
         boolean applied = applyKeyboardLocalBlur(window, decor, root, radiusPx, customOpacity, state);
-        // Native glass must not be joined to a separate Frosted Glass drawable.
-        // A verified InputView host already spans both the keyboard and its padding.
         if (applied && state.miGlass.isActive()) {
-            View nativeHost = state.miGlassNavHost;
-            boolean joinedNative = nativeHost != null && state.navigationEnabled;
-            if (joinedNative) {
-                state.navigation.takeOverNative(nativeHost);
-                state.navigationJoined = true;
-                if (state.settingsLoaded && (!Boolean.TRUE.equals(state.seamlessGlass)
-                        || state.seamlessWindowAlpha >= 0 || state.structurePass == state.pass)) {
-                    state.seamlessWindowAlpha = -1;
-                    if (GboardSeamlessNavBarRuntime.onFrostedSurfaceApplied(window)) {
-                        state.seamlessGlass = Boolean.TRUE;
-                    } else {
-                        // Keep stock system navigation when the styling API is unavailable.
-                        state.navigationEnabled = state.navigationJoined = false;
-                        state.navigation.clear();
-                        releaseWindowNavigation(window, state);
-                        return applyKeyboardLocalBlur(window, decor, root, radiusPx, customOpacity, state);
-                    }
-                }
-            } else {
-                state.navigation.clear();
-                state.navigationJoined = false;
-                if (state.settingsLoaded) releaseWindowNavigation(window, state);
-            }
+            updateNativeNavigation(window, root, radiusPx, state);
             return true;
         }
+        state.nativeStrip.clear(window);
+        if (state.navigation.nativeOwned) state.navigation.clear();
         boolean navigationApplied = false;
         if (applied && state.navigationEnabled) {
             Drawable theme = state.localBlurDrawable != null
@@ -848,54 +826,146 @@ public final class GboardFrostedGlassRuntime {
         return opacityTarget(body != null ? body : theme);
     }
 
-    /**
-     * Join only the actual docked, full-width InputView and its bottom padding.
-     * A floating or one-handed root keeps its own contour. No layout or inset change.
-     */
+    /** Only the last padding pixels are eligible, even in a full-height InputView. */
     static boolean isNativeNavGeometry(int left, int top, int rootWidth, int rootHeight,
             int inputWidth, int inputHeight, int bottomPadding) {
-        return left == 0 && top == 0 && rootWidth > 0 && rootHeight > 0
-                && rootWidth == inputWidth && bottomPadding > 0
-                && rootHeight == inputHeight - bottomPadding;
+        return left == 0 && top >= 0 && rootWidth > 0 && rootHeight > 0
+                && rootWidth == inputWidth && bottomPadding > 0 && bottomPadding < inputHeight
+                && (long) top + rootHeight == (long) inputHeight - bottomPadding;
     }
 
     private static boolean applyNativeGlass(Window window, View root, int radiusPx, State state) {
+        return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root),
+                canUseBackgroundBlur(window.getContext()));
+    }
+
+    private static void updateNativeNavigation(Window window, View root, int radiusPx, State state) {
         View input = state.navigationEnabled
                 ? NavigationSurface.navigationInput(root, state.location, state.inputLocation) : null;
-        state.miGlassNavHost = null;
-        String reason = !state.navigationEnabled ? "nav disabled"
-                : input == null ? "nav stock: " + NavigationSurface.rejectReason : "nav not joined";
-        boolean cross = canUseBackgroundBlur(window.getContext());
-        if (input != null) {
+        boolean ready = false;
+        String reason = !state.navigationEnabled ? "nav disabled by setting"
+                : input == null ? "nav stock: " + NavigationSurface.rejectReason : "nav pending";
+        if (input instanceof ViewGroup group) {
             int left = state.location[0] - state.inputLocation[0];
             int top = state.location[1] - state.inputLocation[1];
-            boolean geometry = isNativeNavGeometry(left, top, root.getWidth(), root.getHeight(),
-                    input.getWidth(), input.getHeight(), input.getPaddingBottom());
-            if (geometry && isBoundedKeyboardRoot(window, input)
+            int padding = input.getPaddingBottom();
+            if (isNativeNavGeometry(left, top, root.getWidth(), root.getHeight(),
+                    input.getWidth(), input.getHeight(), padding)
                     && input.isAttachedToWindow() && input.getWindowToken() == root.getWindowToken()
-                    && input != state.miGlassRejectedNavInput) {
-                // Release any prior drawable strip before moving the single material to InputView.
-                if (state.navigation.input != input || !state.navigation.nativeOwned)
-                    state.navigation.clear();
-                state.miGlass.setScope("nav=joined, padding=" + input.getPaddingBottom());
-                if (state.miGlass.apply(window, input, radiusPx, true, cross)) {
-                    state.miGlassNavHost = input;
-                    return true;
+                    && isBoundedKeyboardRoot(window, root)) {
+                if (!state.navigation.nativeOwned) state.navigation.clear();
+                ready = state.nativeStrip.update(window, group, radiusPx);
+                reason = state.nativeStrip.reason;
+                if (ready) {
+                    state.navigation.takeOverNative(input);
+                    if (state.settingsLoaded && !state.nativeNavStylingRejected
+                            && (!Boolean.TRUE.equals(state.seamlessGlass)
+                            || state.seamlessWindowAlpha >= 0 || state.structurePass == state.pass)) {
+                        state.seamlessWindowAlpha = -1;
+                        if (GboardSeamlessNavBarRuntime.onFrostedSurfaceApplied(window)) {
+                            state.seamlessGlass = Boolean.TRUE;
+                        } else {
+                            state.nativeNavStylingRejected = true;
+                            releaseWindowNavigation(window, state);
+                        }
+                    }
+                    if (state.nativeNavStylingRejected) reason += "; system nav styling rejected";
                 }
-                reason = "nav host rejected: " + state.miGlass.decision();
-                state.miGlassRejectedNavInput = input;
             } else {
-                reason = "nav stock: geometry=" + geometry + ", root=" + root.getWidth()
-                        + "x" + root.getHeight() + ", input=" + input.getWidth() + "x"
-                        + input.getHeight() + ", padding=" + input.getPaddingBottom()
-                        + ", offset=" + left + "/" + top
-                        + ", rejected=" + (input == state.miGlassRejectedNavInput);
+                state.nativeStrip.clear(window);
+                reason = "nav stock: geometry mismatch, root=" + root.getWidth() + "x"
+                        + root.getHeight() + ", input=" + input.getWidth() + "x" + input.getHeight()
+                        + ", padding=" + padding + ", offset=" + left + "/" + top;
+            }
+        } else {
+            state.nativeStrip.clear(window);
+        }
+        if (!ready) {
+            state.navigation.clear();
+            if (state.settingsLoaded) releaseWindowNavigation(window, state);
+        }
+        state.navigationJoined = false;
+        state.miGlass.setScope(reason);
+        state.miGlass.report(window);
+    }
+
+    /** A non-interactive overlay confined to the verified InputView bottom padding. */
+    private static final class NativeNavigationStrip {
+        private final GboardMiGlassBackend.Session glass = new GboardMiGlassBackend.Session(false, false);
+        private ViewGroup host;
+        private View strip;
+        private Object token;
+        private ViewGroup rejectedHost;
+        private Object rejectedToken;
+        String reason = "nav not attempted";
+
+        boolean update(Window window, ViewGroup input, int radiusPx) {
+            try {
+                Object nextToken = input.getWindowToken();
+                int width = input.getWidth(), height = input.getHeight(), padding = input.getPaddingBottom();
+                if (nextToken == null || width <= 0 || padding <= 0 || padding >= height) {
+                    clear(window);
+                    reason = "nav stock: strip not measured";
+                    return false;
+                }
+                if (input == rejectedHost && nextToken == rejectedToken) return false;
+                if (host != input || token != nextToken || strip == null) {
+                    clear(window);
+                    host = input;
+                    token = nextToken;
+                    strip = new View(input.getContext());
+                    strip.setBackgroundColor(Color.TRANSPARENT);
+                    strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    strip.setFocusable(false);
+                    strip.setClickable(false);
+                    strip.setWillNotDraw(false);
+                    input.getOverlay().add(strip);
+                    input.postInvalidateOnAnimation();
+                }
+                if (strip.getLeft() != 0 || strip.getTop() != height - padding
+                        || strip.getWidth() != width || strip.getHeight() != padding) {
+                    strip.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(padding, View.MeasureSpec.EXACTLY));
+                    strip.layout(0, height - padding, width, height);
+                    strip.invalidate();
+                }
+                if (!strip.isAttachedToWindow() || strip.getWindowToken() != nextToken) {
+                    reason = "nav pending: overlay attachment";
+                    return false;
+                }
+                if (!glass.apply(window, strip, radiusPx, isBoundedKeyboardRoot(window, strip),
+                        canUseBackgroundBlur(window.getContext()))) {
+                    String failure = glass.decision();
+                    clear(window);
+                    rejectedHost = input;
+                    rejectedToken = nextToken;
+                    reason = "nav stock: " + failure;
+                    return false;
+                }
+                reason = "nav=local-strip " + width + "x" + padding + ", " + glass.decision();
+                return true;
+            } catch (Throwable failure) {
+                clear(window);
+                rejectedHost = input;
+                rejectedToken = input.getWindowToken();
+                reason = "nav stock: " + GboardMiGlassStatus.reason(failure);
+                return false;
             }
         }
-        // In native mode never add a separate blur drawable strip as a second material.
-        if (state.navigation.nativeOwned) state.navigation.clear();
-        state.miGlass.setScope(reason);
-        return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross);
+
+        void clear(Window window) {
+            // Unregister while still attached; never alter the primary window type.
+            glass.clear(window);
+            ViewGroup oldHost = host;
+            View oldStrip = strip;
+            host = null;
+            strip = null;
+            token = null;
+            if (oldHost != null && oldStrip != null) {
+                cleanupStep(() -> oldHost.getOverlay().remove(oldStrip));
+                cleanupStep(oldHost::invalidate);
+            }
+        }
     }
 
     private static boolean applyKeyboardLocalBlur(Window window, View decor, View keyboardRoot,
@@ -1551,6 +1621,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void clearBlurEffects(Window window, State state) {
+        cleanupStep(() -> state.nativeStrip.clear(window));
         cleanupStep(() -> state.miGlass.clear(window));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && state.windowBlurApplied) {
             cleanupStep(() -> window.setBackgroundBlurRadius(0));
@@ -1700,7 +1771,7 @@ public final class GboardFrostedGlassRuntime {
                     && gradient.getShape() == GradientDrawable.RECTANGLE && gradient.getColor() != null);
         }
 
-        /** Use the existing InputView render node; suppress only its stock padding paint. */
+        /** Suppress stock padding paint only when the small native overlay owns it. */
         void takeOverNative(View target) {
             if (input != target || !nativeOwned) {
                 clear();
@@ -1896,8 +1967,8 @@ public final class GboardFrostedGlassRuntime {
 
     private static final class State {
         final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
-        View miGlassNavHost;
-        View miGlassRejectedNavInput;
+        final NativeNavigationStrip nativeStrip = new NativeNavigationStrip();
+        boolean nativeNavStylingRejected;
         final NavigationSurface navigation = new NavigationSurface();
         final Drawable originalBackground;
         final int originalWidth;
