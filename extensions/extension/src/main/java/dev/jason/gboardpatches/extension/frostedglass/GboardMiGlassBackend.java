@@ -6,6 +6,7 @@
 package dev.jason.gboardpatches.extension.frostedglass;
 
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 import android.view.View;
@@ -69,6 +70,11 @@ final class GboardMiGlassBackend {
     private static boolean setWindowType(View view, int type) throws ReflectiveOperationException {
         return Boolean.TRUE.equals(call(view, "setMiBlurWinType", new Class<?>[]{int.class}, type));
     }
+    private static void setWindowBlurRadius(Window window, int radius) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setBackgroundBlurRadius(radius);
+        }
+    }
     private static void step(ThrowingAction action) {
         try { action.run(); } catch (Throwable failure) { Log.w(TAG, "cleanup step failed", failure); }
     }
@@ -87,6 +93,7 @@ final class GboardMiGlassBackend {
         private boolean attemptedDark;
 
         boolean apply(Window window, View root, int radius, boolean bounded, boolean crossWindowBlur) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
             if (root == null || !root.isAttachedToWindow() || root.getWidth() <= 0 || root.getHeight() <= 0) {
                 clear(window);
                 return false;
@@ -143,7 +150,7 @@ final class GboardMiGlassBackend {
                 if (!setWindowType(root, 1)) throw new IllegalStateException("setMiBlurWinType rejected");
                 // Upstream Xiaomi RenderNode fallback also activates the Window compositor blur.
                 touchedWindowBlur = true;
-                window.setBackgroundBlurRadius(radius);
+                setWindowBlurRadius(window, radius);
                 windowRadius = radius;
                 if (getInt(root, "mMaterialType") != 1 || getInt(root, "mGlassSmallRadius") != SMALL
                         || getInt(root, "mGlassBigRadius") != LARGE
@@ -175,7 +182,7 @@ final class GboardMiGlassBackend {
                     step(() -> setWindowType(old, previousWindowType));
                 step(old::invalidate);
             }
-            if (touchedWindowBlur) step(() -> window.setBackgroundBlurRadius(0));
+            if (touchedWindowBlur) step(() -> setWindowBlurRadius(window, 0));
             if (touched) Log.i(TAG, "MiGlass native state released");
             target = null;
             token = null;
