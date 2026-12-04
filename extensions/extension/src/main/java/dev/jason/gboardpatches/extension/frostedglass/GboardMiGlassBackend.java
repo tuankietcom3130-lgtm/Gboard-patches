@@ -6,6 +6,9 @@
 package dev.jason.gboardpatches.extension.frostedglass;
 
 import android.content.res.Configuration;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.view.WindowManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
@@ -109,6 +112,11 @@ final class GboardMiGlassBackend {
         private boolean dark;
         private int windowRadius;
         private boolean windowBoundedAtApply;
+        private View clipDecor;
+        private Object clipNode;
+        private GboardFrostedGlassShape clipShape;
+        private int clipX, clipY;
+        private boolean restoreBlurBehind;
         private int previousBackgroundMode, previousViewMode, previousWindowType;
         private boolean touched, touchedWindowType, touchedWindowBlur, touchedPassBlur, applied;
         private boolean previousPassBlur;
@@ -125,8 +133,8 @@ final class GboardMiGlassBackend {
             return false;
         }
 
-        boolean apply(Window window, View root, int radius, boolean rootBounded,
-                boolean windowBounded, boolean crossWindowBlur) {
+        boolean apply(Window window, View root, GboardFrostedGlassShape shape,
+                int radius, boolean rootBounded, boolean windowBounded, boolean crossWindowBlur) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return refuse(window, "Android API below 31");
             if (root == null || !root.isAttachedToWindow() || root.getWidth() <= 0 || root.getHeight() <= 0) {
                 clear(window);
@@ -135,7 +143,7 @@ final class GboardMiGlassBackend {
             IBinder currentToken = root.getWindowToken();
             boolean night = (root.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            if (!rootBounded || !crossWindowBlur || currentToken == null || radius <= 0
+            if (shape == null || !rootBounded || !crossWindowBlur || currentToken == null || radius <= 0
                     || !"com.google.android.inputmethod.latin".equals(root.getContext().getPackageName())) {
                 clear(window);
                 return refuse(window, "rootBounded=" + rootBounded + ", windowBounded=" + windowBounded
@@ -145,8 +153,14 @@ final class GboardMiGlassBackend {
             }
             if (applied && target == root && token == currentToken && dark == night
                     && windowRadius == radius && windowBoundedAtApply == windowBounded) {
-                GboardMiGlassStatus.report(window.getContext(), decision);
-                return true;
+                try {
+                    if (clipNode != null) updateClip(root, shape);
+                    GboardMiGlassStatus.report(window.getContext(), decision);
+                    return true;
+                } catch (Throwable failure) {
+                    release(window);
+                    return refuse(window, "clip update: " + GboardMiGlassStatus.reason(failure));
+                }
             }
             if (touched || applied) clear(window);
             if (attemptedRoot == root && attemptedToken == currentToken && attemptedDark == night) {
@@ -204,12 +218,32 @@ final class GboardMiGlassBackend {
                 setInt(root, "setMiViewMaterialType", 1);
                 setRadii(root, SMALL, LARGE);
                 setShader(root, profile(night));
-                // Material belongs to the measured keyboard RenderNode. A fullscreen
-                // IME decor must never receive whole-Window background blur.
-                if (windowBounded) {
-                    touchedWindowBlur = true;
-                    setWindowBlurRadius(window, radius);
+                // Reuse the upstream Xiaomi RenderNode fallback's exact clipped
+                // backdrop mechanism instead of a Window-wide unbounded blur.
+                // Shader stays on the semantic keyboard root, not the full decor.
+                if (!windowBounded) {
+                    View decor = root.getRootView();
+                    if (decor == null || decor == root
+                            || decor.getWindowToken() != currentToken)
+                        throw new IllegalStateException("no distinct IME decor for clip");
+                    if (getMode(decor, "getMiBackgroundBlurMode") != 0
+                            || getMode(decor, "getMiBackgroundBlurRadius") != 0
+                            || getInt(decor, "mMaterialType") != 0)
+                        throw new IllegalStateException("decor already owns blur/material");
+                    clipDecor = decor;
+                    clipNode = getField(decor, View.class, "mRenderNode");
+                    if (clipNode == null) throw new IllegalStateException("decor RenderNode missing");
+                    updateClip(root, shape);
+                    nodeCall(clipNode, "setBackgroundBlurMode", int.class, 1);
+                    nodeCall(clipNode, "setBackgroundBlurRadius", int.class, radius);
+                    nodeCall(clipNode, "setBackgroundBlurScaleRatio", float.class, 0.5f);
+                    clipDecor.invalidate();
                 }
+                restoreBlurBehind = (window.getAttributes().flags
+                        & WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0;
+                if (restoreBlurBehind) window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                touchedWindowBlur = true;
+                setWindowBlurRadius(window, radius);
                 windowBoundedAtApply = windowBounded;
                 windowRadius = radius;
                 if (getInt(root, "mMaterialType") != 1 || getInt(root, "mGlassSmallRadius") != SMALL
@@ -223,7 +257,10 @@ final class GboardMiGlassBackend {
                 final String accepted = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
                         + ", dark=" + night + ", radius=" + radius
                         + ", root=" + root.getWidth() + "x" + root.getHeight()
-                        + ", windowBlur=" + windowBounded + ", passBlur=true";
+                        + ", windowBlur=true, clippedBackdrop=" + (clipNode != null)
+                        + ", rootBackgroundAlpha=" + (root.getBackground() == null
+                                ? "none" : root.getBackground().getAlpha())
+                        + ", passBlur=true";
                 decision = accepted + textureState(viewRoot, root);
                 GboardMiGlassStatus.report(window.getContext(), decision);
                 final long ticket = ++generation;
@@ -243,8 +280,54 @@ final class GboardMiGlassBackend {
             }
         }
 
+        private static Object nodeCall(Object node, String name, Class<?> type, Object value)
+                throws ReflectiveOperationException {
+            Method method = node.getClass().getDeclaredMethod(name, type);
+            method.setAccessible(true);
+            return method.invoke(node, value);
+        }
+
+        private void updateClip(View root, GboardFrostedGlassShape shape)
+                throws ReflectiveOperationException {
+            int[] keyboard = new int[2];
+            int[] decor = new int[2];
+            root.getLocationInWindow(keyboard);
+            clipDecor.getLocationInWindow(decor);
+            int x = keyboard[0] - decor[0], y = keyboard[1] - decor[1];
+            Rect b = shape.bounds;
+            if (b.isEmpty() || b.left < 0 || b.top < 0 || b.right > root.getWidth()
+                    || b.bottom > root.getHeight() || x + b.left < 0 || y + b.top < 0
+                    || x + b.right > clipDecor.getWidth() || y + b.bottom > clipDecor.getHeight())
+                throw new IllegalStateException("keyboard clip outside decor");
+            if (clipShape != null && clipShape.sameGeometry(shape) && clipX == x && clipY == y) return;
+            Path path = shape.path(x, y);
+            if (path.isEmpty() || !Boolean.TRUE.equals(nodeCall(clipNode,
+                    "setMiBackgroundBlurPath", Path.class, path)))
+                throw new IllegalStateException("native keyboard clip rejected");
+            clipShape = shape;
+            clipX = x;
+            clipY = y;
+            clipDecor.invalidate();
+        }
+
         private void release(Window window) {
             ++generation;
+            // Turn off the Window blur before dropping its clip.
+            if (touchedWindowBlur) step(() -> setWindowBlurRadius(window, 0));
+            if (restoreBlurBehind) step(() -> window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND));
+            restoreBlurBehind = false;
+            Object oldNode = clipNode;
+            View oldDecor = clipDecor;
+            if (oldNode != null) {
+                step(() -> nodeCall(oldNode, "setBackgroundBlurRadius", int.class, 0));
+                step(() -> nodeCall(oldNode, "setBackgroundBlurMode", int.class, 0));
+                step(() -> nodeCall(oldNode, "setMiBackgroundBlurPath", Path.class, new Path()));
+                step(() -> nodeCall(oldNode, "setBackgroundBlurScaleRatio", float.class, 1f));
+                if (oldDecor != null) step(oldDecor::invalidate);
+            }
+            clipNode = null;
+            clipDecor = null;
+            clipShape = null;
             View old = target;
             if (old != null && touched) {
                 // Xiaomi LR1/d;->y converts null to float[0] for resetting its shader.
@@ -258,7 +341,6 @@ final class GboardMiGlassBackend {
                     step(() -> setWindowType(old, previousWindowType));
                 step(old::invalidate);
             }
-            if (touchedWindowBlur) step(() -> setWindowBlurRadius(window, 0));
             if (touched) Log.i(TAG, "MiGlass native state released");
             target = null;
             token = null;

@@ -859,7 +859,7 @@ public final class GboardFrostedGlassRuntime {
             // MiGlass is an optional native backend, never layered over the stock blur drawable.
             if (state.localBlurDrawable == null && state.localRenderNode == null
                     && !state.windowBackgroundChanged) {
-                if (state.miGlass.apply(window, keyboardRoot, radiusPx,
+                if (state.miGlass.apply(window, keyboardRoot, shape, radiusPx,
                         isBoundedKeyboardRoot(window, keyboardRoot), isBoundedSurface(window),
                         canUseBackgroundBlur(window.getContext()))) {
                     state.applied = true;
