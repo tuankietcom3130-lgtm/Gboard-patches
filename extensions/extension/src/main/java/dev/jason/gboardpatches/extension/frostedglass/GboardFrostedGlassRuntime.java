@@ -617,6 +617,34 @@ public final class GboardFrostedGlassRuntime {
     private static boolean applyMiuiLocalBlur(Window window, View decor, View root, int radiusPx,
             int customOpacity, State state) {
         boolean applied = applyKeyboardLocalBlur(window, decor, root, radiusPx, customOpacity, state);
+        // Native glass must not be joined to a separate Frosted Glass drawable.
+        // A verified InputView host already spans both the keyboard and its padding.
+        if (applied && state.miGlass.isActive()) {
+            View nativeHost = state.miGlassNavHost;
+            boolean joinedNative = nativeHost != null && state.navigationEnabled;
+            if (joinedNative) {
+                state.navigation.takeOverNative(nativeHost);
+                state.navigationJoined = true;
+                if (state.settingsLoaded && (!Boolean.TRUE.equals(state.seamlessGlass)
+                        || state.seamlessWindowAlpha >= 0 || state.structurePass == state.pass)) {
+                    state.seamlessWindowAlpha = -1;
+                    if (GboardSeamlessNavBarRuntime.onFrostedSurfaceApplied(window)) {
+                        state.seamlessGlass = Boolean.TRUE;
+                    } else {
+                        // Keep stock system navigation when the styling API is unavailable.
+                        state.navigationEnabled = state.navigationJoined = false;
+                        state.navigation.clear();
+                        releaseWindowNavigation(window, state);
+                        return applyKeyboardLocalBlur(window, decor, root, radiusPx, customOpacity, state);
+                    }
+                }
+            } else {
+                state.navigation.clear();
+                state.navigationJoined = false;
+                if (state.settingsLoaded) releaseWindowNavigation(window, state);
+            }
+            return true;
+        }
         boolean navigationApplied = false;
         if (applied && state.navigationEnabled) {
             Drawable theme = state.localBlurDrawable != null
@@ -820,6 +848,56 @@ public final class GboardFrostedGlassRuntime {
         return opacityTarget(body != null ? body : theme);
     }
 
+    /**
+     * Join only the actual docked, full-width InputView and its bottom padding.
+     * A floating or one-handed root keeps its own contour. No layout or inset change.
+     */
+    static boolean isNativeNavGeometry(int left, int top, int rootWidth, int rootHeight,
+            int inputWidth, int inputHeight, int bottomPadding) {
+        return left == 0 && top == 0 && rootWidth > 0 && rootHeight > 0
+                && rootWidth == inputWidth && bottomPadding > 0
+                && rootHeight == inputHeight - bottomPadding;
+    }
+
+    private static boolean applyNativeGlass(Window window, View root, int radiusPx, State state) {
+        View input = state.navigationEnabled
+                ? NavigationSurface.navigationInput(root, state.location, state.inputLocation) : null;
+        state.miGlassNavHost = null;
+        String reason = !state.navigationEnabled ? "nav disabled"
+                : input == null ? "nav stock: " + NavigationSurface.rejectReason : "nav not joined";
+        boolean cross = canUseBackgroundBlur(window.getContext());
+        if (input != null) {
+            int left = state.location[0] - state.inputLocation[0];
+            int top = state.location[1] - state.inputLocation[1];
+            boolean geometry = isNativeNavGeometry(left, top, root.getWidth(), root.getHeight(),
+                    input.getWidth(), input.getHeight(), input.getPaddingBottom());
+            if (geometry && isBoundedKeyboardRoot(window, input)
+                    && input.isAttachedToWindow() && input.getWindowToken() == root.getWindowToken()
+                    && input != state.miGlassRejectedNavInput) {
+                // Release any prior drawable strip before moving the single material to InputView.
+                if (state.navigation.input != input || !state.navigation.nativeOwned)
+                    state.navigation.clear();
+                state.miGlass.setScope("nav=joined, padding=" + input.getPaddingBottom());
+                if (state.miGlass.apply(window, input, radiusPx, true, cross)) {
+                    state.miGlassNavHost = input;
+                    return true;
+                }
+                reason = "nav host rejected: " + state.miGlass.decision();
+                state.miGlassRejectedNavInput = input;
+            } else {
+                reason = "nav stock: geometry=" + geometry + ", root=" + root.getWidth()
+                        + "x" + root.getHeight() + ", input=" + input.getWidth() + "x"
+                        + input.getHeight() + ", padding=" + input.getPaddingBottom()
+                        + ", offset=" + left + "/" + top
+                        + ", rejected=" + (input == state.miGlassRejectedNavInput);
+            }
+        }
+        // In native mode never add a separate blur drawable strip as a second material.
+        if (state.navigation.nativeOwned) state.navigation.clear();
+        state.miGlass.setScope(reason);
+        return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross);
+    }
+
     private static boolean applyKeyboardLocalBlur(Window window, View decor, View keyboardRoot,
             int radiusPx, int customOpacity, State state) {
         try {
@@ -866,9 +944,7 @@ public final class GboardFrostedGlassRuntime {
             // MiGlass is an optional native backend, never layered over the stock blur drawable.
             if (state.localBlurDrawable == null && state.localRenderNode == null
                     && !state.windowBackgroundChanged) {
-                if (state.miGlass.apply(window, keyboardRoot, radiusPx,
-                        isBoundedKeyboardRoot(window, keyboardRoot),
-                        canUseBackgroundBlur(window.getContext()))) {
+                if (applyNativeGlass(window, keyboardRoot, radiusPx, state)) {
                     state.applied = true;
                     return true;
                 }
@@ -1605,6 +1681,7 @@ public final class GboardFrostedGlassRuntime {
     private static final class NavigationSurface {
         private View input;
         private boolean originalWillNotDraw;
+        private boolean nativeOwned;
         private Drawable source;
         private Drawable tint;
         private Drawable blur;
@@ -1623,8 +1700,24 @@ public final class GboardFrostedGlassRuntime {
                     && gradient.getShape() == GradientDrawable.RECTANGLE && gradient.getColor() != null);
         }
 
+        /** Use the existing InputView render node; suppress only its stock padding paint. */
+        void takeOverNative(View target) {
+            if (input != target || !nativeOwned) {
+                clear();
+                input = target;
+                windowToken = target.getWindowToken();
+                originalWillNotDraw = target.willNotDraw();
+                nativeOwned = true;
+            }
+            if (!target.willNotDraw()) {
+                target.setWillNotDraw(true);
+                target.invalidate();
+            }
+        }
+
         /** {@code target} is this pass's {@link #navigationInput} result for {@code root}. */
         boolean update(View root, View target, Drawable theme, int radiusPx) {
+            if (nativeOwned) clear();
             try {
                 if (target == null || !supportsTint(theme)) {
                     clear();
@@ -1783,6 +1876,7 @@ public final class GboardFrostedGlassRuntime {
             boolean restoreWillNotDraw = originalWillNotDraw;
             input = null;
             windowToken = null;
+            nativeOwned = false;
             source = null;
             tint = null;
             blur = null;
@@ -1802,6 +1896,8 @@ public final class GboardFrostedGlassRuntime {
 
     private static final class State {
         final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
+        View miGlassNavHost;
+        View miGlassRejectedNavInput;
         final NavigationSurface navigation = new NavigationSurface();
         final Drawable originalBackground;
         final int originalWidth;

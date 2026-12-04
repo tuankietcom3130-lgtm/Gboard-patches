@@ -115,11 +115,14 @@ final class GboardMiGlassBackend {
         private IBinder attemptedToken;
         private boolean attemptedDark;
         private String decision = "MiGlass not attempted";
+        private String scope = "";
 
-        String decision() { return decision; }
+        boolean isActive() { return applied; }
+        void setScope(String value) { scope = value; }
+        String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope); }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
-            GboardMiGlassStatus.report(window.getContext(), decision);
+            GboardMiGlassStatus.report(window.getContext(), decision());
             return false;
         }
 
@@ -143,12 +146,12 @@ final class GboardMiGlassBackend {
             }
             if (applied && target == root && token == currentToken && dark == night
                     && localRadius == radius) {
-                GboardMiGlassStatus.report(window.getContext(), decision);
+                GboardMiGlassStatus.report(window.getContext(), decision());
                 return true;
             }
             if (touched || applied) clear(window);
             if (attemptedRoot == root && attemptedToken == currentToken && attemptedDark == night) {
-                GboardMiGlassStatus.report(window.getContext(), decision);
+                GboardMiGlassStatus.report(window.getContext(), decision());
                 return false;
             }
             attemptedRoot = root;
@@ -220,11 +223,12 @@ final class GboardMiGlassBackend {
                 applied = true;
                 final String accepted = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
                         + ", dark=" + night + ", radius=" + radius
-                        + ", root=" + root.getWidth() + "x" + root.getHeight()
+                        + ", host=" + root.getClass().getSimpleName()
+                        + " " + root.getWidth() + "x" + root.getHeight()
                         + ", glassRadii=" + small + "/" + large
                         + ", windowBlur=false, passBlur=true";
                 decision = accepted + textureState(viewRoot, root);
-                GboardMiGlassStatus.report(window.getContext(), decision);
+                GboardMiGlassStatus.report(window.getContext(), decision());
                 final long ticket = ++generation;
                 // The SurfaceTexture may be delivered asynchronously by the compositor.
                 // Recheck once after registration; never wait or block the first frame.
@@ -232,7 +236,7 @@ final class GboardMiGlassBackend {
                     if (!applied || generation != ticket || target != root
                             || root.getWindowToken() != currentToken) return;
                     decision = accepted + textureState(viewRoot, root);
-                    GboardMiGlassStatus.report(window.getContext(), decision);
+                    GboardMiGlassStatus.report(window.getContext(), decision());
                 }, 180);
                 return true;
             } catch (Throwable failure) {
