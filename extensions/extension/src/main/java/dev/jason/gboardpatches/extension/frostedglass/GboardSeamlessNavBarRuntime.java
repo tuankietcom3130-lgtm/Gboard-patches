@@ -1,6 +1,5 @@
 package dev.jason.gboardpatches.extension.frostedglass;
 
-import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.view.View;
@@ -27,6 +26,8 @@ public final class GboardSeamlessNavBarRuntime {
     private static final int EDGE_FLAGS = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
     private static final Map<Window, State> WINDOWS = new WeakHashMap<>();
+    // Record the unmodified stock model independently of nav ownership and restore().
+    private static final Map<Window, Integer> STOCK_THEME_COLORS = new WeakHashMap<>();
     private static final ThreadLocal<Boolean> REPLAYING = ThreadLocal.withInitial(() -> false);
     // rra.f reuses its Window register before returning; carry the entry Window to the exit.
     private static final ThreadLocal<Window> PENDING = new ThreadLocal<>();
@@ -44,6 +45,7 @@ public final class GboardSeamlessNavBarRuntime {
         try {
             if (window == null || params == null
                     || !GboardFlagRuntimeContext.isUserUnlocked(window.getContext())) return params;
+            rememberStockThemeColor(window, params);
             if (!GboardFrostedGlassSettingsRuntime.isSeamlessNavBarEnabled()) {
                 restore(window);
                 return params;
@@ -105,7 +107,6 @@ public final class GboardSeamlessNavBarRuntime {
                 divider = translucent(divider, state.windowStripAlpha);
             } else {
                 nav = divider = Color.TRANSPARENT;
-                light = dayIcons(window, light);
             }
             if (nav == fields.nav.getInt(original) && divider == fields.divider.getInt(original)
                     && light == fields.light.getBoolean(original)) return original;
@@ -141,7 +142,7 @@ public final class GboardSeamlessNavBarRuntime {
             state.windowStripAlpha = -1;
             acquire(window, state);
             applyWindow(window, state, Color.TRANSPARENT, Color.TRANSPARENT,
-                    dayIcons(window, stockLightIcons(state)));
+                    stockLightIcons(state));
             return true;
         } catch (Throwable ignored) {
             restore(window);
@@ -203,9 +204,20 @@ public final class GboardSeamlessNavBarRuntime {
         return state.stockLightIcons;
     }
 
-    private static boolean dayIcons(Window window, boolean stock) {
-        return (window.getContext().getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES ? stock : true;
+    private static void rememberStockThemeColor(Window window, Object model) {
+        try {
+            int color = paramsFor(model.getClass()).nav.getInt(model);
+            synchronized (STOCK_THEME_COLORS) {
+                if (Color.alpha(color) == 255) STOCK_THEME_COLORS.put(window, color);
+                else STOCK_THEME_COLORS.remove(window);
+            }
+        } catch (Throwable ignored) {
+            synchronized (STOCK_THEME_COLORS) { STOCK_THEME_COLORS.remove(window); }
+        }
+    }
+
+    static Integer stockThemeColor(Window window) {
+        synchronized (STOCK_THEME_COLORS) { return STOCK_THEME_COLORS.get(window); }
     }
 
     private static void applyWindow(Window window, State state, int nav, int divider, boolean light) {

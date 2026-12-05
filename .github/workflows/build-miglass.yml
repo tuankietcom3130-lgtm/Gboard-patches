@@ -1,4 +1,4 @@
-name: Build Gboard MiGlass Test 12
+name: Build Gboard MiGlass Test 13
 on:
   push:
     branches: [miglass-test3]
@@ -22,24 +22,24 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :patches:buildAndroid generatePatchesList
-      - name: Verify Test 12 runtime in primary bundle
+      - name: Verify Test 13 runtime in primary bundle
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          p = Path("patches/build/libs/patches-4.7.9-miglass.12.mpp")
+          p = Path("patches/build/libs/patches-4.7.10-miglass.13.mpp")
           assert p.is_file(), p
           with zipfile.ZipFile(p) as z:
               dex = z.read("extensions/gboard-patches.rve")
-              for marker in (b"GboardMiGlass12", b"GboardMiGlassStatus", b"MiGlass T12", b"nav=OEM-single-panel"):
+              for marker in (b"GboardMiGlass13", b"GboardMiGlassStatus", b"MiGlass T13", b"nav=OEM-single-panel"):
                   assert marker in dex, marker
-          print("Verified MiGlass Test 12 extension markers:", p)
+          print("Verified MiGlass Test 13 extension markers:", p)
           PY
       - name: Upload patch bundle
         uses: actions/upload-artifact@v4
         with:
-          name: Gboard-MiGlass-Test12-Morphe
+          name: Gboard-MiGlass-Test13-Morphe
           if-no-files-found: error
           path: |
-            patches/build/libs/patches-4.7.9-miglass.12.mpp
+            patches/build/libs/patches-4.7.10-miglass.13.mpp
             patches-list.json

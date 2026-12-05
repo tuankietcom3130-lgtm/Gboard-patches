@@ -3,6 +3,8 @@ package dev.jason.gboardpatches.extension.frostedglass;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.res.Configuration;
+import android.util.TypedValue;
 import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.Rect;
@@ -827,6 +829,54 @@ public final class GboardFrostedGlassRuntime {
         return opacityTarget(body != null ? body : theme);
     }
 
+    /** Resolve the original keyboard palette before fading its background. The
+     * transparent backing child has no theme of its own and must not select the shader. */
+    private static final class GlassTheme {
+        final boolean dark;
+        final String source;
+        GlassTheme(boolean dark, String source) { this.dark = dark; this.source = source; }
+    }
+
+    private static Integer solidThemeColor(Drawable drawable, State state) {
+        Drawable d = opacityTarget(drawable);
+        if (d == null || d.getColorFilter() != null) return null;
+        SurfaceAlpha saved = state.originalSurfaceAlphas.get(d);
+        if (saved != null ? saved.original == 0 : d.getAlpha() == 0) return null;
+        if (d instanceof ColorDrawable color) return color.getColor() | 0xff000000;
+        if (d instanceof GradientDrawable gradient && gradient.getColor() != null) {
+            int value = gradient.getColor().getColorForState(d.getState(), gradient.getColor().getDefaultColor());
+            return Color.alpha(value) == 0 ? null : value | 0xff000000;
+        }
+        return null;
+    }
+
+    private static GlassTheme resolveGlassTheme(Window window, View root, Drawable original, State state) {
+        boolean systemDark = (root.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        String suffix = ", systemDark=" + systemDark;
+        Integer color = solidThemeColor(navigationTheme(root, state), state);
+        String source = "keyboard-body";
+        if (color == null) {
+            color = solidThemeColor(original, state);
+            source = "keyboard-outline";
+        }
+        if (color == null) {
+            color = GboardSeamlessNavBarRuntime.stockThemeColor(window);
+            source = "stock-nav-color";
+        }
+        // The standard black/white contrast crossover is used only for solid colors.
+        // Image/gradient/filter themes fall back to the original Xiaomi theme attribute.
+        if (color != null) return new GlassTheme(Color.luminance(color) < 0.179f,
+                source + ":#" + Integer.toHexString(color) + suffix);
+        TypedValue value = new TypedValue();
+        try {
+            if (root.getContext().getTheme().resolveAttribute(android.R.attr.isLightTheme, value, true)
+                    && value.type == TypedValue.TYPE_INT_BOOLEAN)
+                return new GlassTheme(value.data == 0, "isLightTheme" + suffix);
+        } catch (Throwable ignored) { /* Configuration remains the stock fallback. */ }
+        return new GlassTheme(systemDark, "uiMode" + suffix);
+    }
+
     /** Only the last padding pixels are eligible, even in a full-height InputView. */
     static boolean isNativeNavGeometry(int left, int top, int rootWidth, int rootHeight,
             int inputWidth, int inputHeight, int bottomPadding) {
@@ -835,7 +885,8 @@ public final class GboardFrostedGlassRuntime {
                 && (long) top + rootHeight == (long) inputHeight - bottomPadding;
     }
 
-    private static boolean applyNativeGlass(Window window, View root, int radiusPx, State state) {
+    private static boolean applyNativeGlass(Window window, View root, int radiusPx, State state,
+            GlassTheme theme) {
         NativeGlassPanel panel = state.nativePanel;
         boolean cross = canUseBackgroundBlur(window.getContext());
         GboardMiGlassOemPanel oem = state.oemPanel;
@@ -846,7 +897,8 @@ public final class GboardFrostedGlassRuntime {
             if (unified != null) {
                 panel.clear(window, state.miGlass);
                 state.miGlass.setScope("nav=OEM-single-panel; " + oem.reason);
-                if (state.miGlass.apply(window, unified, radiusPx, isBoundedKeyboardRoot(window, unified), cross)) {
+                if (state.miGlass.apply(window, unified, radiusPx, isBoundedKeyboardRoot(window, unified), cross,
+                        theme.dark, theme.source)) {
                     oem.hideStock();
                     return true;
                 }
@@ -854,7 +906,8 @@ public final class GboardFrostedGlassRuntime {
             } else if (oem.pending()) {
                 panel.clear(window, state.miGlass);
                 state.miGlass.setScope(oem.reason);
-                return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross);
+                return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross,
+                        theme.dark, theme.source);
             }
         } else {
             oem.clear(window, state.miGlass);
@@ -877,9 +930,10 @@ public final class GboardFrostedGlassRuntime {
                 reason = panel.reason;
                 if (surface != null) {
                     state.miGlass.setScope("nav=single-panel " + surface.getWidth() + "x"
-                            + surface.getHeight() + ", padding=" + padding);
+                            + surface.getHeight() + ", padding=" + padding + "; " + oem.reason);
                     if (state.miGlass.apply(window, surface, radiusPx,
-                            isBoundedKeyboardRoot(window, surface), cross)) return true;
+                            isBoundedKeyboardRoot(window, surface), cross,
+                            theme.dark, theme.source)) return true;
                     reason = "nav stock: " + state.miGlass.decision();
                     panel.reject(window, state.miGlass, frame, reason);
                 }
@@ -894,7 +948,8 @@ public final class GboardFrostedGlassRuntime {
         }
         // While measuring or after rejection retain the proven keyboard-local material.
         state.miGlass.setScope(reason + "; " + oem.reason);
-        return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross);
+        return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross,
+                        theme.dark, theme.source);
     }
 
     private static void updateNativeNavigation(Window window, View root, int radiusPx, State state) {
@@ -1096,11 +1151,12 @@ public final class GboardFrostedGlassRuntime {
                         && (shape.bottomLeft > 0 || shape.bottomRight > 0);
             }
             if (joined) shape = shape.withoutBottomCorners();
+            GlassTheme glassTheme = resolveGlassTheme(window, keyboardRoot, original, state);
             applyThemeOpacity(decor, keyboardRoot, customOpacity, state);
             // MiGlass is an optional native backend, never layered over the stock blur drawable.
             if (state.localBlurDrawable == null && state.localRenderNode == null
                     && !state.windowBackgroundChanged) {
-                if (applyNativeGlass(window, keyboardRoot, radiusPx, state)) {
+                if (applyNativeGlass(window, keyboardRoot, radiusPx, state, glassTheme)) {
                     state.applied = true;
                     return true;
                 }

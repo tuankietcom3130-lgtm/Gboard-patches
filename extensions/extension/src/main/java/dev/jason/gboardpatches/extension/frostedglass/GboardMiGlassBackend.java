@@ -5,7 +5,6 @@
  */
 package dev.jason.gboardpatches.extension.frostedglass;
 
-import android.content.res.Configuration;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
@@ -139,15 +138,13 @@ final class GboardMiGlassBackend {
         }
 
         boolean apply(Window window, View root, int radius, boolean rootBounded,
-                boolean crossWindowBlur) {
+                boolean crossWindowBlur, boolean night, String themeSource) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return refuse(window, "Android API below 31");
             if (root == null || !root.isAttachedToWindow() || root.getWidth() <= 0 || root.getHeight() <= 0) {
                 clear(window);
                 return refuse(window, "keyboard root not attached or not measured");
             }
             IBinder currentToken = root.getWindowToken();
-            boolean night = (root.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                    == Configuration.UI_MODE_NIGHT_YES;
             if (!rootBounded || !crossWindowBlur || currentToken == null || radius <= 0
                     || !"com.google.android.inputmethod.latin".equals(root.getContext().getPackageName())) {
                 clear(window);
@@ -238,7 +235,7 @@ final class GboardMiGlassBackend {
                 root.invalidate();
                 applied = true;
                 final String accepted = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
-                        + ", dark=" + night + ", radius=" + radius
+                        + ", dark=" + night + ", themeSource=" + themeSource + ", radius=" + radius
                         + ", host=" + root.getClass().getSimpleName()
                         + " " + root.getWidth() + "x" + root.getHeight()
                         + ", glassRadii=" + small + "/" + large
