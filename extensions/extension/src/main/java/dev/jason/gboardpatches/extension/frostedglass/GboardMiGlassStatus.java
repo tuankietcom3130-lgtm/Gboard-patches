@@ -93,7 +93,7 @@ final class GboardMiGlassStatus {
             return pkg + "\nmask=0x" + Integer.toHexString(mask)
                     + " | MiGlass " + ((mask & 8) != 0 ? "allowed" : "not allowed")
                     + " | pass_blur=" + pass + " | cross-window blur=" + cross
-                    + "\nAdaptive native tone mapping: " + (GboardMiGlassAdaptive.supported(Build.VERSION.SDK_INT)?"Android 37 inverse-tone shader; no sampling permission needed":"stock; shader ABI not verified");
+                    + "\nMiuix edge/shadow AGSL: " + (Build.VERSION.SDK_INT >= 33 ? "Android API eligible; requires hardware canvas" : "unsupported below Android 13");
         } catch (Throwable failure) {
             return "Material probe unavailable: " + reason(failure);
         }
