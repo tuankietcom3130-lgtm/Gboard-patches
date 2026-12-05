@@ -68,7 +68,7 @@ final class GboardMiGlassAdaptive {
             if(listener!=null&&root==view&&layer==stop&&bounds.equals(area))return;
             pause();sampled=false;tint=-1;root=view;layer=stop;bounds.set(area);
             long id=++generation;
-            listener=new GboardMiGlassSamplingCallback(view.getContext().getMainExecutor(),value->{
+            listener=new GboardMiGlassSamplingCallback(main::post,value->{
                 if(generation==id&&listener!=null)onSample(value);
             });
             Class<?> type=Class.forName("android.view.CompositionSamplingListener");
