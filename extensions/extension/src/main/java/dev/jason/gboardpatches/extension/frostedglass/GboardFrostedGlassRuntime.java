@@ -519,8 +519,6 @@ public final class GboardFrostedGlassRuntime {
                 state.darkTint=GboardFrostedGlassSettingsRuntime.contrastTint(true);
                 state.miGlass.setContrastTints(state.lightTint,state.darkTint);
                 for(int i=0;i<state.toolbarDp.length;i++)state.toolbarDp[i]=GboardFrostedGlassSettingsRuntime.toolbarDp(i);
-                state.adaptiveMode=GboardFrostedGlassSettingsRuntime.adaptiveMode();
-                state.adaptiveSync=GboardFrostedGlassSettingsRuntime.adaptiveSync();
                 state.settingsLoaded = true;
                 state.settingsLoadedAt = SystemClock.uptimeMillis();
             }
@@ -590,7 +588,6 @@ public final class GboardFrostedGlassRuntime {
                     common = state.oemPanel.prepareClipboard(window, state.miGlass, popupTarget, inputArea);
                     if (common != null) {
                         state.miGlass.setScope("nav=OEM-single-panel; " + state.oemPanel.reason);
-                        state.miGlass.setAdaptiveMode(state.adaptiveSync?state.adaptiveMode:"off");
                         boolean accepted = state.miGlass.applyBacking(window, common, radiusPx,
                                 isBoundedKeyboardRoot(window, common), cross,
                                 state.lastGlassDark, "shared-keyboard");
@@ -1352,7 +1349,6 @@ public final class GboardFrostedGlassRuntime {
             if (joined) shape = shape.withoutBottomCorners();
             GlassTheme glassTheme = resolveGlassTheme(window, keyboardRoot, original, state);
             state.miuixDark = glassTheme.dark;
-            state.miGlass.setAdaptiveMode(state.adaptiveMode);
             applyThemeOpacity(decor, keyboardRoot, customOpacity, state);
             // MiGlass is an optional native backend, never layered over the stock blur drawable.
             if (state.localBlurDrawable == null && state.localRenderNode == null
@@ -1717,7 +1713,9 @@ public final class GboardFrostedGlassRuntime {
                                 state.miuixDark, state.miuixKeyStrength, false);
                 }
             }
-            state.miGlass.setMiuixKeysStatus(state.miuixKeys.end());
+            state.miuixKeys.applyTrailing(state.toolbarInset.currentHeader(),state.miuixDark,
+                    state.miuixKeyStrength,state.customKeyOpacity);
+            state.miGlass.setMiuixKeysStatus(state.miuixKeys.end(root));
         } catch (Throwable ignored) {
             cleanupStep(() -> state.miuixKeys.clear());
             state.miGlass.setMiuixKeysStatus("miuixKeys=stock");
@@ -2006,7 +2004,6 @@ public final class GboardFrostedGlassRuntime {
 
     private static void clearBlurEffects(Window window, State state) {
         cleanupStep(() -> state.toolbarInset.clear());
-        state.miGlass.setAdaptiveMode("off");
         state.miGlass.setToolbarStatus("toolbarInset=stock");
         cleanupStep(() -> state.oemPanel.clearColor());
         cleanupStep(() -> state.popupPaint.clear(window));
@@ -2373,8 +2370,6 @@ public final class GboardFrostedGlassRuntime {
         boolean lastGlassDark;
         final int[] toolbarDp=new int[5];
         int lightTint,darkTint;
-        String adaptiveMode="off";
-        boolean adaptiveSync=true;
         long popupSince;
         long clipboardPendingSince;
         boolean clipboardRejected;

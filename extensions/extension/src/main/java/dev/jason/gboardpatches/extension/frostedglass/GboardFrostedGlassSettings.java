@@ -25,8 +25,6 @@ public final class GboardFrostedGlassSettings {
         "pref_miglass_toolbar_bottom_dp"
     };
     private static final int[] TOOLBAR_DEFAULTS = {4, 4, 4, 0, 0};
-    public static final String PREF_ADAPTIVE_MODE = "pref_miglass_adaptive_mode";
-    public static final String PREF_ADAPTIVE_SYNC = "pref_miglass_adaptive_sync";
     public static int toolbarMax(int i) { return i == 3 ? 8 : 24; }
     public static int toolbarDp(SharedPreferences p, int i) {
         if (i < 0 || i >= TOOLBAR_KEYS.length) return 0;
@@ -39,21 +37,6 @@ public final class GboardFrostedGlassSettings {
     public static boolean writeToolbarDp(Context c, int i, int n) {
         return c != null && i >= 0 && i < TOOLBAR_KEYS.length && editor(c)
                 .putInt(TOOLBAR_KEYS[i], Math.max(0, Math.min(toolbarMax(i), n))).commit();
-    }
-    public static String adaptiveMode(SharedPreferences p) {
-        Object v = p == null ? null : p.getAll().get(PREF_ADAPTIVE_MODE);
-        return "basic".equals(v) ? "basic" : "advanced".equals(v) ? "advanced" : "off";
-    }
-    public static boolean writeAdaptiveMode(Context c, String v) {
-        return c != null && editor(c).putString(PREF_ADAPTIVE_MODE,
-                "basic".equals(v) ? "basic" : "advanced".equals(v) ? "advanced" : "off").commit();
-    }
-    public static boolean adaptiveSync(SharedPreferences p) {
-        Object v = p == null ? null : p.getAll().get(PREF_ADAPTIVE_SYNC);
-        return v == null || Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v));
-    }
-    public static boolean writeAdaptiveSync(Context c, boolean v) {
-        return c != null && editor(c).putBoolean(PREF_ADAPTIVE_SYNC, v).commit();
     }
     public static final String PREF_MIUIX_SHELL = "pref_miuix_glass_shell_strength";
     public static final String PREF_MIUIX_KEYS = "pref_miuix_glass_key_strength";

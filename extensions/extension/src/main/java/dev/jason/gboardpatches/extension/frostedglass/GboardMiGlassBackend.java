@@ -137,28 +137,11 @@ final class GboardMiGlassBackend {
         }
         private String toolbarStatus = "toolbarInset=stock";
         private int lightTintPercent, darkTintPercent;
-        private String requestedAdaptive="off", activeAdaptive="off";
-        private int activeStrength=-1;
-        private String adaptiveStatus="adaptive=off";
-        void setAdaptiveMode(String mode) { requestedAdaptive=mode; }
+        private boolean nativeProfileSet;
         private void updateShader(View view,boolean night) throws ReflectiveOperationException {
-            String mode=GboardMiGlassAdaptive.mode(Build.VERSION.SDK_INT,requestedAdaptive);
-            int strength=GboardMiGlassAdaptive.strength(mode,night?darkTintPercent:lightTintPercent);
-            if (activeAdaptive.equals(mode)&&activeStrength==strength) return;
-            float[] stock=profile(night);
-            try {
-                setShader(view,GboardMiGlassAdaptive.profile(stock,night,mode,strength));
-                activeAdaptive=mode;activeStrength=strength;
-                adaptiveStatus="off".equals(mode)
-                        ? ("off".equals(requestedAdaptive)?"adaptive=off":"adaptive=stock (unverified shader ABI)")
-                        : "adaptive=native-inverse/"+mode+"; palette="+(night?"dark":"light")
-                                +"; strength="+strength+"; profile-sent";
-            } catch (ReflectiveOperationException failure) {
-                if ("off".equals(mode)) throw failure;
-                setShader(view,stock);
-                activeAdaptive="off";activeStrength=0;
-                adaptiveStatus="adaptive=stock (native profile rejected)";
-            }
+            if (nativeProfileSet) return;
+            setShader(view,profile(night));
+            nativeProfileSet=true;
             view.invalidate();
         }
         private View tintTarget;
@@ -188,13 +171,6 @@ final class GboardMiGlassBackend {
          * Never attach a foreground to the actual keyboard root or popup. */
         private void updateTint(View backing, boolean night, boolean ownedBacking) {
             try {
-                // The native shader now owns contrast. A fixed foreground would
-                // conceal the response of the shared backing to its backdrop.
-                if (!"off".equals(activeAdaptive)) {
-                    clearTint();
-                    tintStatus="contrastTint=native-tone-map";
-                    return;
-                }
                 boolean palette=night;
                 int percent=palette?darkTintPercent:lightTintPercent;
                 if (!ownedBacking || backing.getClass() != View.class || percent == 0) {
@@ -256,7 +232,7 @@ final class GboardMiGlassBackend {
         boolean owns(View view) { return view != null && target == view; }
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope)
-                + "; " + cornerStatus + "; " + toolbarStatus + "; " + tintStatus + "; " + adaptiveStatus
+                + "; " + cornerStatus + "; " + toolbarStatus + "; " + tintStatus
                 + "; " + miuixShellStatus + "; " + miuixKeysStatus; }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
@@ -378,7 +354,7 @@ final class GboardMiGlassBackend {
                 int large = scaledRadius(LARGE, radius);
                 setInt(root, "setMiBackgroundBlurRadius", radius);
                 setRadii(root, small, large);
-                activeStrength=-1;
+                nativeProfileSet=false;
                 updateShader(root,night);
                 localRadius = radius;
                 if (getInt(root, "mMaterialType") != 1 || getInt(root, "mGlassSmallRadius") != small
@@ -442,7 +418,7 @@ final class GboardMiGlassBackend {
             if (touched) Log.i(TAG, "MiGlass native state released");
             target = null;
             token = null;
-            activeAdaptive="off";activeStrength=-1;adaptiveStatus="adaptive=off";
+            nativeProfileSet=false;
             touched = touchedWindowType = touchedPassBlur = applied = false;
         }
         void clear(Window window) {

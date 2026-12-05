@@ -245,4 +245,162 @@ final class GboardMiuixGlassShaderSource {
         "    // Premultiplied; the alpha carries the sum of both lights, as the two passes did.\n" +
         "    return half4(half3(rgb), half(clamp(alpha, 0.0, 1.0)));\n" +
         "}";
+    static final String EDGE_STROKE =
+        "uniform float2 in_size;         // component size\n" +
+        "uniform float4 in_radii;        // topLeft, topRight, bottomRight, bottomLeft\n" +
+        "uniform float in_smoothing;     // 0 = circular corner, 1 = continuous corner\n" +
+        "\n" +
+        "float roundedBoxSdf(float2 p, float2 b, float r) {\n" +
+        "    float2 d = p - b + r;\n" +
+        "    return min(max(d.x, d.y), 0.0) + length(max(d, float2(0.0))) - r;\n" +
+        "}\n" +
+        "\n" +
+        "float supercircleSdf(float2 off, float tile) {\n" +
+        "    float2 q = max(float2(0.0), (float2(tile) + off) / tile);\n" +
+        "    float hi = max(q.x, q.y);\n" +
+        "    float ratio = (hi == 0.0) ? 0.0 : clamp(min(q.x, q.y) / hi, 0.0, 1.0);\n" +
+        "    float fit = ((((-0.7391197269 * ratio + 2.4034927648) * ratio + -2.4907319173) * ratio + 0.4768708960) * ratio + 0.4747847594);\n" +
+        "    float len = length(q);\n" +
+        "    float distBase = (len + 1.0) - 1.0 / (1.0 - ratio * ratio * clamp(len, 0.0, 1.0) * fit);\n" +
+        "    return min(max(tile + off.x, tile + off.y), 0.0) + tile * (distBase - 1.0);\n" +
+        "}\n" +
+        "\n" +
+        "float pickRadius(float2 local, float2 b) {\n" +
+        "    float top = (local.x < b.x) ? in_radii.x : in_radii.y;\n" +
+        "    float bottom = (local.x < b.x) ? in_radii.w : in_radii.z;\n" +
+        "    return min((local.y < b.y) ? top : bottom, min(b.x, b.y));\n" +
+        "}\n" +
+        "\n" +
+        "float sdfShape(float2 p, float2 b, float r) {\n" +
+        "    float box = roundedBoxSdf(p, b, r);\n" +
+        "    float minHalf = min(b.x, b.y);\n" +
+        "    if (in_smoothing <= 0.001 || r < 0.5 || (minHalf - r) <= 1.0) {\n" +
+        "        return box;\n" +
+        "    }\n" +
+        "    float tile = min(1.5286649465560913 * r, minHalf);\n" +
+        "    return mix(box, supercircleSdf(p - b, tile), in_smoothing);\n" +
+        "}\n" +
+        "\n" +
+        "// Distance to the silhouette from a point in component space. Negative inside.\n" +
+        "float silhouetteSdf(float2 local) {\n" +
+        "    float2 b = in_size * 0.5;\n" +
+        "    return sdfShape(abs(local - b), b, pickRadius(local, b));\n" +
+        "}\n" +
+        "uniform float2 in_halfViewFloor; // half size, floored, so the fold lands on a pixel boundary\n" +
+        "uniform float2 in_strokeBand;    // stroke width, bevel\n" +
+        "uniform float4 in_strokeColor;   // stroke rgb, stroke opacity\n" +
+        "uniform float in_strokeAlpha;    // surface opacity\n" +
+        "uniform float4 in_light1;        // direction xyz, intensity\n" +
+        "uniform float4 in_light1Color;   // colour rgb, unused\n" +
+        "uniform float4 in_light2;        // direction xyz, intensity\n" +
+        "uniform float4 in_light2Color;   // colour rgb, unused\n" +
+        "\n" +
+        "float3 rimNormal(float2 coord, float2 half2d, float sdf, float radius, float inner) {\n" +
+        "    float2 offset = coord - in_halfViewFloor;\n" +
+        "    float2 folded = abs(offset);\n" +
+        "    // Lift the point off the surface. Depth is measured in the rim band, height in pixels.\n" +
+        "    float depth = smoothstep(-inner, 0.0, sdf);\n" +
+        "    float3 point = float3(folded, -sqrt(max(inner * inner - depth * depth, 0.0)));\n" +
+        "\n" +
+        "    float bevel = max(radius, inner);\n" +
+        "    float2 reference = half2d - bevel;\n" +
+        "    reference.x = min(reference.x, folded.x);\n" +
+        "    reference.y = min(reference.y, folded.y);\n" +
+        "    float2 toPoint = point.xy - reference;\n" +
+        "    float len = length(toPoint);\n" +
+        "    reference += ((len > 0.0001) ? toPoint / len : float2(0.0, 1.0)) * (bevel - inner);\n" +
+        "\n" +
+        "    // Inside the reference the surface is flat and faces straight away from the lights.\n" +
+        "    if (folded.x < reference.x || folded.y < reference.y) return float3(0.0, 0.0, -1.0);\n" +
+        "\n" +
+        "    float3 normal = normalize(point - float3(reference, 0.0));\n" +
+        "    normal.xy *= sign(offset);\n" +
+        "    return normal;\n" +
+        "}\n" +
+        "float3 edgeStrokeLights(float3 normal) {\n" +
+        "    float3 rgb = float3(0.0);\n" +
+        "    float lit1 = clamp(dot(normal, in_light1.xyz) * (-normal.y), 0.0, 1.0);\n" +
+        "    rgb += in_light1Color.rgb * (lit1 * lit1 * in_light1.w);\n" +
+        "    float lit2 = clamp(dot(normal, in_light2.xyz) * normal.y, 0.0, 1.0);\n" +
+        "    rgb += in_light2Color.rgb * (lit2 * lit2 * in_light2.w);\n" +
+        "    return rgb;\n" +
+        "}\n" +
+        "half4 main(float2 coord) {\n" +
+        "    float2 half2d = in_size * 0.5;\n" +
+        "    float2 folded = abs(coord - half2d);\n" +
+        "    float radius = pickRadius(coord, half2d);\n" +
+        "    float inner = max(in_strokeBand.y, 0.5);\n" +
+        "    float bevel = max(radius, inner);\n" +
+        "\n" +
+        "    // The interior has no rim to light, and it is most of the surface.\n" +
+        "    if (folded.x < half2d.x - bevel && folded.y < half2d.y - bevel) return half4(0.0);\n" +
+        "\n" +
+        "    float sdf = silhouetteSdf(coord);\n" +
+        "    // A near-step band hugging the outer edge, squared by compositing it twice.\n" +
+        "    float width = max(in_strokeBand.x, 0.75);\n" +
+        "    float band = smoothstep(-width, -width + 1.0, sdf);\n" +
+        "    float3 rgb = in_strokeColor.rgb * (in_strokeColor.a * band * band);\n" +
+        "    float3 normal = rimNormal(coord, half2d, sdf, radius, inner);\n" +
+        "    rgb += edgeStrokeLights(normal);\n" +
+        "    // Light only: alpha stays at zero so a transparent surface never gains opacity from the rim.\n" +
+        "    float coverage = clamp(0.5 - sdf, 0.0, 1.0);\n" +
+        "    float3 light = rgb * (in_strokeAlpha * coverage);\n" +
+        "    // Premultiplied, so the alpha has to match the light: one whose channels sit above its own\n" +
+        "    // alpha is clamped away.\n" +
+        "    return half4(half3(light), half(clamp(max(max(light.r, light.g), light.b), 0.0, 1.0)));\n" +
+        "}";
+    static final String GLASS_SHADOW =
+        "uniform float2 in_size;         // component size\n" +
+        "uniform float4 in_radii;        // topLeft, topRight, bottomRight, bottomLeft\n" +
+        "uniform float in_smoothing;     // 0 = circular corner, 1 = continuous corner\n" +
+        "\n" +
+        "float roundedBoxSdf(float2 p, float2 b, float r) {\n" +
+        "    float2 d = p - b + r;\n" +
+        "    return min(max(d.x, d.y), 0.0) + length(max(d, float2(0.0))) - r;\n" +
+        "}\n" +
+        "\n" +
+        "float supercircleSdf(float2 off, float tile) {\n" +
+        "    float2 q = max(float2(0.0), (float2(tile) + off) / tile);\n" +
+        "    float hi = max(q.x, q.y);\n" +
+        "    float ratio = (hi == 0.0) ? 0.0 : clamp(min(q.x, q.y) / hi, 0.0, 1.0);\n" +
+        "    float fit = ((((-0.7391197269 * ratio + 2.4034927648) * ratio + -2.4907319173) * ratio + 0.4768708960) * ratio + 0.4747847594);\n" +
+        "    float len = length(q);\n" +
+        "    float distBase = (len + 1.0) - 1.0 / (1.0 - ratio * ratio * clamp(len, 0.0, 1.0) * fit);\n" +
+        "    return min(max(tile + off.x, tile + off.y), 0.0) + tile * (distBase - 1.0);\n" +
+        "}\n" +
+        "\n" +
+        "float pickRadius(float2 local, float2 b) {\n" +
+        "    float top = (local.x < b.x) ? in_radii.x : in_radii.y;\n" +
+        "    float bottom = (local.x < b.x) ? in_radii.w : in_radii.z;\n" +
+        "    return min((local.y < b.y) ? top : bottom, min(b.x, b.y));\n" +
+        "}\n" +
+        "\n" +
+        "float sdfShape(float2 p, float2 b, float r) {\n" +
+        "    float box = roundedBoxSdf(p, b, r);\n" +
+        "    float minHalf = min(b.x, b.y);\n" +
+        "    if (in_smoothing <= 0.001 || r < 0.5 || (minHalf - r) <= 1.0) {\n" +
+        "        return box;\n" +
+        "    }\n" +
+        "    float tile = min(1.5286649465560913 * r, minHalf);\n" +
+        "    return mix(box, supercircleSdf(p - b, tile), in_smoothing);\n" +
+        "}\n" +
+        "\n" +
+        "// Distance to the silhouette from a point in component space. Negative inside.\n" +
+        "float silhouetteSdf(float2 local) {\n" +
+        "    float2 b = in_size * 0.5;\n" +
+        "    return sdfShape(abs(local - b), b, pickRadius(local, b));\n" +
+        "}\n" +
+        "uniform float2 in_shadowOffset;  // displacement in pixels\n" +
+        "uniform float2 in_shadowShape;   // reach, dispersion\n" +
+        "uniform float4 in_shadowColor;   // rgb, strength\n" +
+        "\n" +
+        "half4 main(float2 coord) {\n" +
+        "    float d = silhouetteSdf(coord - in_shadowOffset);\n" +
+        "    float reach = max(in_shadowShape.x, 0.5);\n" +
+        "    float t = clamp(1.0 - d / reach, 0.0, 1.0);\n" +
+        "    // Dispersion reshapes the falloff: below a half it hugs the edge, above it spreads and thins.\n" +
+        "    float falloff = pow(t, 1.0 / max(in_shadowShape.y, 0.05));\n" +
+        "    float a = falloff * in_shadowColor.a;\n" +
+        "    return half4(half3(in_shadowColor.rgb * a), half(a));\n" +
+        "}";
 }

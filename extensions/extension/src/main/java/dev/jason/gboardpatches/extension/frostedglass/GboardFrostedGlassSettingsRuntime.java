@@ -19,8 +19,6 @@ public final class GboardFrostedGlassSettingsRuntime {
     }
 
     public static int toolbarDp(int i) { return GboardFrostedGlassSettings.toolbarDp(prefs(), i); }
-    public static String adaptiveMode() { return GboardFrostedGlassSettings.adaptiveMode(prefs()); }
-    public static boolean adaptiveSync() { return GboardFrostedGlassSettings.adaptiveSync(prefs()); }
 
     public static boolean isMatchBottomColorEnabled() {
         try {

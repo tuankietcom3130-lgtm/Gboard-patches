@@ -1262,13 +1262,6 @@
     <string name="gboard_patches_miglass_toolbar_top">Toolbar top padding</string>
     <string name="gboard_patches_miglass_toolbar_spacing">Toolbar icon spacing</string>
     <string name="gboard_patches_miglass_toolbar_summary">Extra spacing over stock. Zero keeps stock spacing; limited to available room.</string>
-    <string name="gboard_patches_miglass_adaptive_title">Adaptive MiGlass</string>
-    <string name="gboard_patches_miglass_adaptive_off">Off (keyboard theme)</string>
-    <string name="gboard_patches_miglass_adaptive_basic">Basic (inverse glass contrast)</string>
-    <string name="gboard_patches_miglass_adaptive_advanced">Advanced (adjustable inverse glass contrast)</string>
-    <string name="gboard_patches_miglass_adaptive_summary">The Xiaomi Android 37 shader adjusts glass tone toward the opposite brightness within the current keyboard palette. It does not detect or switch the app/keyboard theme or recolor glyphs. Other shader ABIs use stock glass.</string>
-    <string name="gboard_patches_miglass_adaptive_sync">Sync shared clipboard glass</string>
-    <string name="gboard_patches_miglass_adaptive_sync_summary">Use the same native adaptive shader on the shared clipboard panel. Off restores the fixed keyboard palette. Frequently and keyboard share one glass panel.</string>
     <string name="gboard_patches_miglass_toolbar_bottom">Toolbar bottom padding</string>
     <string name="gboard_patches_miuix_glass_shell_title">Miuix Glass edge — keyboard</string>
     <string name="gboard_patches_miuix_glass_shell_summary">Original Miuix AGSL edge on the shared rounded backing. Android 13+. 0 disables the edge.</string>

@@ -174,6 +174,8 @@ final class GboardMiGlassToolbarInset {
                 +spacing(header,dp[3],density)+"; header="+header.getClass().getSimpleName();
     }
 
+    ViewGroup currentHeader() { return owned; }
+
     void clear() {
         restoreMargins();
         ViewGroup header = owned;
