@@ -53,7 +53,7 @@ public final class GboardFrostedGlassSettingsFeature
     private final String faqFlickeringTitle;
 
     public GboardFrostedGlassSettingsFeature(Context context) {
-        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / MiGlass T25";
+        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / Miuix Glass T1";
         entrySummary = text(context, R.string.gboard_patches_frosted_glass_summary);
         headerBadge = text(context, R.string.gboard_patches_header_badge);
         errorTitle = text(context, R.string.gboard_patches_frosted_glass_error_title);
@@ -126,7 +126,7 @@ public final class GboardFrostedGlassSettingsFeature
             rows.add(new GboardPatchesSettingsContract.InfoRow(
                     "Last IME render status", GboardMiGlassStatus.read(context), true));
             rows.add(new GboardPatchesSettingsContract.ActionRow(
-                    "Refresh MiGlass status", "", true, () -> GboardPatchesSettingsContract.refresh(host)));
+                    "Refresh Miuix Glass status", "", true, () -> GboardPatchesSettingsContract.refresh(host)));
             rows.add(new GboardPatchesSettingsContract.ToggleRow(
                     enabledTitle, enabledSummary, true, enabled, value -> {
                         if (!GboardFrostedGlassSettings.writeEnabled(context, value)) {
@@ -156,7 +156,13 @@ public final class GboardFrostedGlassSettingsFeature
                                 GboardPatchesSettingsContract.refresh(host);
                                 requestRestart(host);
                             })));
-            addAdaptiveRows(rows, host, context, preferences, enabled);
+            rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                    text(context,R.string.gboard_patches_miuix_key_rim_title),
+                    text(context,R.string.gboard_patches_miuix_key_rim_summary),
+                    enabled&&Build.VERSION.SDK_INT>=33,GboardFrostedGlassSettings.readMiuixKeyRim(preferences),value->{
+                        GboardFrostedGlassSettings.writeMiuixKeyRim(context,value);
+                        GboardPatchesSettingsContract.refresh(host);requestRestart(host);
+                    }));
             // Keep the T23 preference indices; display bottom directly after top.
             for (int i : new int[]{0,1,2,4,3}) addToolbarRow(rows, host, context, preferences, enabled, i);
             addContrastTintRow(rows, host, context, preferences, enabled, false);
@@ -234,31 +240,6 @@ public final class GboardFrostedGlassSettingsFeature
                 } catch(NumberFormatException bad){ GboardPatchesSettingsContract.showMessage(host,range); }
             })));
     }
-    private void addAdaptiveRows(java.util.List<GboardPatchesSettingsContract.Row> rows,
-            GboardPatchesSettingsContract.FeatureHost host, Context context,
-            SharedPreferences prefs, boolean enabled) {
-        String[] labels={text(context,R.string.gboard_patches_miglass_adaptive_off),
-            text(context,R.string.gboard_patches_miglass_adaptive_basic),
-            text(context,R.string.gboard_patches_miglass_adaptive_advanced)};
-        String[] modes={"off","basic","advanced"};
-        String mode=GboardFrostedGlassSettings.adaptiveMode(prefs);
-        String title=text(context,R.string.gboard_patches_miglass_adaptive_title);
-        rows.add(new GboardPatchesSettingsContract.SelectorRow(title,
-            text(context,R.string.gboard_patches_miglass_adaptive_summary),
-            labels["advanced".equals(mode)?2:"basic".equals(mode)?1:0],enabled,
-            () -> GboardPatchesSettingsContract.showChoiceDialog(host,title,labels,modes,mode,"",()->{},value->{
-                GboardFrostedGlassSettings.writeAdaptiveMode(context,value);
-                GboardPatchesSettingsContract.refresh(host);requestRestart(host);
-            })));
-        rows.add(new GboardPatchesSettingsContract.ToggleRow(
-            text(context,R.string.gboard_patches_miglass_adaptive_sync),
-            text(context,R.string.gboard_patches_miglass_adaptive_sync_summary),
-            enabled&&!"off".equals(mode),GboardFrostedGlassSettings.adaptiveSync(prefs),value->{
-                GboardFrostedGlassSettings.writeAdaptiveSync(context,value);
-                GboardPatchesSettingsContract.refresh(host);requestRestart(host);
-            }));
-    }
-
     private void addContrastTintRow(java.util.List<GboardPatchesSettingsContract.Row> rows,
             GboardPatchesSettingsContract.FeatureHost host, Context context,
             SharedPreferences preferences, boolean enabled, boolean dark) {

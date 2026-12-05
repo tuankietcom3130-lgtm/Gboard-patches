@@ -25,6 +25,14 @@ public final class GboardFrostedGlassSettings {
         "pref_miglass_toolbar_bottom_dp"
     };
     private static final int[] TOOLBAR_DEFAULTS = {4, 4, 4, 0, 0};
+    public static final String PREF_MIUIX_KEY_RIM = "pref_miuix_key_rim";
+    public static boolean readMiuixKeyRim(SharedPreferences p){
+        Object v=p==null?null:p.getAll().get(PREF_MIUIX_KEY_RIM);
+        return v==null||Boolean.TRUE.equals(v)||"true".equalsIgnoreCase(String.valueOf(v));
+    }
+    public static boolean writeMiuixKeyRim(Context c,boolean value){
+        return c!=null&&editor(c).putBoolean(PREF_MIUIX_KEY_RIM,value).commit();
+    }
     public static final String PREF_ADAPTIVE_MODE = "pref_miglass_adaptive_mode";
     public static final String PREF_ADAPTIVE_SYNC = "pref_miglass_adaptive_sync";
     public static int toolbarMax(int i) { return i == 3 ? 8 : 24; }

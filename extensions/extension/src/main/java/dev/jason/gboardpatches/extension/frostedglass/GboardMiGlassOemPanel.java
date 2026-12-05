@@ -442,14 +442,14 @@ final class GboardMiGlassOemPanel {
         if (paint == null) return;
         // Only correct the two verified stock icons when dark tint is strong.
         // Keep gesture handling, alpha state and the toolbar fill ownership intact.
-        if (glass.hasStrongDarkTint() && bottom != null && popupManager != null) {
+        if (glass.isActive() && bottom != null && popupManager != null) {
             try {
                 Object left = field(popupManager, null, "sLeftButton");
                 Object right = field(popupManager, null, "sRightButton");
                 Object states = field(popupManager, null, "sBottomIconStates");
                 View l = left instanceof View v && descendant(v, bottom) ? v : null;
                 View r = right instanceof View v && descendant(v, bottom) ? v : null;
-                glassIcons.applyIconTints(true, new View[]{l, r},
+                glassIcons.applyIconTints(glass.isDark(), new View[]{l, r},
                         states instanceof int[][] a ? a : null);
             } catch (Throwable ignored) { glassIcons.clearIconTints(); }
         } else glassIcons.clearIconTints();

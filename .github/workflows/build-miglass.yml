@@ -1,7 +1,7 @@
-name: Build Gboard MiGlass Test 25
+name: Build Gboard Miuix Glass Test 1
 on:
   push:
-    branches: [miglass-test3]
+    branches: [miuix-glass-test1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,26 +22,26 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :patches:buildAndroid generatePatchesList
-      - name: Verify Test 25 runtime in primary bundle
+      - name: Verify Miuix Glass T1 runtime in primary bundle
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          p = Path("patches/build/libs/patches-4.7.22-miglass.25.mpp")
+          p = Path("patches/build/libs/patches-4.7.23-miuix.1.mpp")
           assert p.is_file(), p
           with zipfile.ZipFile(p) as z:
               dex = z.read("extensions/gboard-patches.rve")
-              for marker in (b"GboardMiGlass25", b"GboardMiGlassStatus", b"MiGlass T25", b"nav=OEM-single-panel", b"sClassLoader", b"live-wrapper", b"MiGlass temporarily suspended:", b"sClipboardWindow", b"sSwitchWindow", b"popup=clipboard-shared-transparent", b"pref_miglass_match_oem_bottom_color", b"OEM bottom=theme-color", b"popup=switch-rounded-stock-tint", b"clipboard common panel", b"findImeInputArea", b"popup=clipboard-revealing-shared-panel", b"cornersDp=", b"toolbarInset=", b"contrastTint=", b"pref_miglass_light_tint_percent", b"pref_miglass_dark_tint_percent", b"pref_miglass_toolbar_start_dp", b"pref_miglass_toolbar_end_dp", b"pref_miglass_toolbar_top_dp", b"pref_miglass_toolbar_spacing_dp", b"pref_miglass_toolbar_bottom_dp", b"toolbarBottom=", b"pref_miglass_adaptive_mode", b"pref_miglass_adaptive_sync", b"GboardMiGlassAdaptive", b"adaptive=native-inverse/", b"contrastTint=native-tone-map", b"iconSpacing="):
+              for marker in (b"GboardMiuixGlass1", b"Miuix Glass T1", b"GboardMiuixGlassShaders", b"GboardMiuixGlassPaint", b"silhouetteSdf", b"rimLighten", b"edgeStrokeLights", b"pref_miuix_key_rim", b"ordinary-blur accepted", b"nav=OEM-single-panel", b"toolbarOuter=", b"pref_miglass_toolbar_bottom_dp", b"pref_miglass_toolbar_spacing_dp", b"pref_miglass_match_oem_bottom_color"):
                   assert marker in dex, marker
-              assert b"GboardMiGlassSamplingCallback" not in dex
-              assert b"READ_FRAME_BUFFER" not in dex
-          print("Verified MiGlass Test 25 extension markers:", p)
+              for forbidden in (b"setMiGlassBlurRadius", b"setMiViewMaterialType", b"GboardMiGlassAdaptive", b"READ_FRAME_BUFFER"):
+                  assert forbidden not in dex, forbidden
+          print("Verified Miuix Glass Test 1 extension markers:", p)
           PY
       - name: Upload patch bundle
         uses: actions/upload-artifact@v4
         with:
-          name: Gboard-MiGlass-Test25-Morphe
+          name: Gboard-MiuixGlass-Test1-Morphe
           if-no-files-found: error
           path: |
-            patches/build/libs/patches-4.7.22-miglass.25.mpp
+            patches/build/libs/patches-4.7.23-miuix.1.mpp
             patches-list.json

@@ -513,12 +513,12 @@ public final class GboardFrostedGlassRuntime {
                 state.roundedRadiiDp =
                         GboardRoundedKeyboardRuntime.resolveEffectiveRadiiDp(KEYBOARD_ROOT_TAG);
                 state.miGlass.setRoundedRadii(state.roundedRadiiDp);
+                state.miGlass.setFailureListener(blurFailureListener(window,state));
+                state.keyRimEnabled=GboardFrostedGlassSettingsRuntime.isMiuixKeyRimEnabled();
                 state.lightTint=GboardFrostedGlassSettingsRuntime.contrastTint(false);
                 state.darkTint=GboardFrostedGlassSettingsRuntime.contrastTint(true);
                 state.miGlass.setContrastTints(state.lightTint,state.darkTint);
                 for(int i=0;i<state.toolbarDp.length;i++)state.toolbarDp[i]=GboardFrostedGlassSettingsRuntime.toolbarDp(i);
-                state.adaptiveMode=GboardFrostedGlassSettingsRuntime.adaptiveMode();
-                state.adaptiveSync=GboardFrostedGlassSettingsRuntime.adaptiveSync();
                 state.settingsLoaded = true;
                 state.settingsLoadedAt = SystemClock.uptimeMillis();
             }
@@ -573,6 +573,7 @@ public final class GboardFrostedGlassRuntime {
             android.widget.PopupWindow popupWindow = state.oemPanel.currentPopup(window, popup);
             View popupTarget = GboardMiGlassOemPopup.target(popupWindow, popup);
             if ("clipboard".equals(popup)) {
+                state.keyRims.clear();
                 if (state.clipboardRejected) { state.ready = true; return; }
                 boolean cross = canUseBackgroundBlur(context);
                 View inputArea = GboardMiGlassOemPopup.inputArea(popupWindow, window);
@@ -586,10 +587,10 @@ public final class GboardFrostedGlassRuntime {
                     common = state.oemPanel.prepareClipboard(window, state.miGlass, popupTarget, inputArea);
                     if (common != null) {
                         state.miGlass.setScope("nav=OEM-single-panel; " + state.oemPanel.reason);
-                        state.miGlass.setAdaptiveMode(state.adaptiveSync?state.adaptiveMode:"off");
                         boolean accepted = state.miGlass.applyBacking(window, common, radiusPx,
                                 isBoundedKeyboardRoot(window, common), cross,
                                 state.lastGlassDark, "shared-keyboard");
+                        if (state.miGlass.consumeNewBlur()) state.blurCommitPending=true;
                         if (accepted && state.popupPaint.apply(window, popupWindow, popup, popupTarget,
                                 true, radiusPx, state.lastGlassDark, "shared-keyboard", cross)) {
                             state.oemPanel.hideStock(state.miGlass);
@@ -808,6 +809,7 @@ public final class GboardFrostedGlassRuntime {
             int customOpacity, State state) {
         boolean applied = applyKeyboardLocalBlur(window, decor, root, radiusPx, customOpacity, state);
         if (applied && state.miGlass.isActive()) {
+            if(state.miGlass.consumeNewBlur()) state.blurCommitPending=true;
             updateNativeNavigation(window, root, radiusPx, state);
             return true;
         }
@@ -1327,7 +1329,7 @@ public final class GboardFrostedGlassRuntime {
             }
             Drawable original = state.localBlurView == keyboardRoot
                     && state.localBlurDrawable != null
-                    ? state.localOriginalBackground : keyboardRoot.getBackground();
+                    ? state.localOriginalBackground : state.miGlass.themeBackground(keyboardRoot);
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(keyboardRoot, original);
             if (shape == null) {
                 GboardMiGlassStatus.report(window.getContext(), "MiGlass fallback: keyboard shape unavailable");
@@ -1347,9 +1349,9 @@ public final class GboardFrostedGlassRuntime {
             }
             if (joined) shape = shape.withoutBottomCorners();
             GlassTheme glassTheme = resolveGlassTheme(window, keyboardRoot, original, state);
-            state.miGlass.setAdaptiveMode(state.adaptiveMode);
             applyThemeOpacity(decor, keyboardRoot, customOpacity, state);
-            // MiGlass is an optional native backend, never layered over the stock blur drawable.
+            applyMiuixKeyRims(keyboardRoot,state,glassTheme.dark);
+            // Shared ordinary blur and optical overlays, never a Xiaomi MiGlass material.
             if (state.localBlurDrawable == null && state.localRenderNode == null
                     && !state.windowBackgroundChanged) {
                 if (applyNativeGlass(window, keyboardRoot, radiusPx, state, glassTheme)) {
@@ -1495,7 +1497,7 @@ public final class GboardFrostedGlassRuntime {
         }
     }
 
-    private static Object createBackgroundBlurDrawable(View target, int radiusPx,
+    static Object createBackgroundBlurDrawable(View target, int radiusPx,
             GboardFrostedGlassShape shape)
             throws ReflectiveOperationException {
         if (BLUR_DRAW_FAILURES.get() >= MAX_BLUR_DRAW_FAILURES) return null;
@@ -1529,7 +1531,7 @@ public final class GboardFrostedGlassRuntime {
         return current != null && current != token;
     }
 
-    private static void configureBlurDrawable(Object drawable, int radiusPx,
+    static void configureBlurDrawable(Object drawable, int radiusPx,
             GboardFrostedGlassShape shape) throws ReflectiveOperationException {
         Method setRadius = drawable.getClass().getDeclaredMethod("setBlurRadius", int.class);
         setRadius.setAccessible(true);
@@ -1685,7 +1687,7 @@ public final class GboardFrostedGlassRuntime {
     private static void applySurfaceOpacity(View view, int customOpacity, State state) {
         Drawable background = view == state.localBlurView && state.localBlurDrawable != null
                 && view.getBackground() == state.localCombinedBackground
-                ? state.localOriginalBackground : view.getBackground();
+                ? state.localOriginalBackground : state.miGlass.themeBackground(view);
         background = opacityTarget(background);
         if (background == null) return;
         SurfaceAlpha saved = state.originalSurfaceAlphas.get(background);
@@ -1701,6 +1703,25 @@ public final class GboardFrostedGlassRuntime {
             saved.observed = background.getAlpha();
             if (saved.observed != current) view.invalidate();
         }
+    }
+
+    /** Draw optical highlights only on known keycap fill views, never candidates or glyphs. */
+    private static void applyMiuixKeyRims(View root,State state,boolean dark){
+        state.keyRims.begin();
+        if(state.keyRimEnabled&&Build.VERSION.SDK_INT>=33){
+            for(Target target:state.targets){
+                View v=target.view.get();
+                if(v==null||!visibleWithin(v,root)||!v.isShown()
+                        ||!(target.tag.equals(".keytop")||target.tag.startsWith(".keytop.")
+                        ||target.tag.equals(".space_bar")||target.tag.startsWith(".space_bar.")))continue;
+                Drawable bg=opacityTarget(v.getBackground());
+                if(bg==null||bg.getAlpha()==0)continue;
+                if(bg instanceof ColorDrawable c&&Color.alpha(c.getColor())==0)continue;
+                GboardFrostedGlassShape shape=GboardFrostedGlassShape.resolve(v,v.getBackground());
+                if(shape!=null)state.keyRims.put(v,shape,dark,true);
+            }
+        }
+        state.keyRims.finish();
     }
 
     /** Runs discovery at most once per pass, and only when the structure may have changed. */
@@ -1962,7 +1983,7 @@ public final class GboardFrostedGlassRuntime {
 
     private static void clearBlurEffects(Window window, State state) {
         cleanupStep(() -> state.toolbarInset.clear());
-        state.miGlass.setAdaptiveMode("off");
+        cleanupStep(() -> state.keyRims.clear());
         state.miGlass.setToolbarStatus("toolbarInset=stock");
         cleanupStep(() -> state.oemPanel.clearColor());
         cleanupStep(() -> state.popupPaint.clear(window));
@@ -2326,8 +2347,8 @@ public final class GboardFrostedGlassRuntime {
         boolean lastGlassDark;
         final int[] toolbarDp=new int[5];
         int lightTint,darkTint;
-        String adaptiveMode="off";
-        boolean adaptiveSync=true;
+        boolean keyRimEnabled=true;
+        final GboardMiuixGlassPaint keyRims=new GboardMiuixGlassPaint();
         long popupSince;
         long clipboardPendingSince;
         boolean clipboardRejected;

@@ -25,6 +25,10 @@ final class GboardFrostedGlassShape {
         bottomRight = br;
     }
 
+    static GboardFrostedGlassShape rounded(Rect bounds,float tl,float tr,float bl,float br) {
+        return new GboardFrostedGlassShape(bounds,tl,tr,bl,br);
+    }
+
     static GboardFrostedGlassShape rectangle(Rect bounds) {
         return new GboardFrostedGlassShape(bounds, 0, 0, 0, 0);
     }

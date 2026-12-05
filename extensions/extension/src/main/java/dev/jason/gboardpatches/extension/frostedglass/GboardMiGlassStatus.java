@@ -18,9 +18,9 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 /** Local-only diagnostic for the render backend, not keyboard input or editor data. */
 final class GboardMiGlassStatus {
-    static final String TAG = "GboardMiGlass25";
-    static final String BUILD = "MiGlass Test 25";
-    private static final String FILE = "miglass-test25-status.txt";
+    static final String TAG = "GboardMiuixGlass1";
+    static final String BUILD = "Miuix Glass Test 1";
+    private static final String FILE = "miuix-glass-test1-status.txt";
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor();
     private static String last;
 
@@ -75,27 +75,15 @@ final class GboardMiGlassStatus {
                 + (message == null ? "" : ": " + message.substring(0, Math.min(180, message.length())));
     }
 
-    /** Read-only probe. View.getMiSupportedMaterialTypes is independent of attachment on the target ROM. */
-    static String probe(Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return "Android API below 31";
-        try {
-            HiddenApiBypass.addHiddenApiExemptions("L");
-            Method method = View.class.getDeclaredMethod("getMiSupportedMaterialTypes", String.class);
-            method.setAccessible(true);
-            String pkg = context.getPackageName();
-            View probe = new View(context);
-            int mask = (Integer) method.invoke(probe, pkg);
-            Method passMethod = View.class.getDeclaredMethod("isPassWindowBlurWhitelisted", String.class);
-            passMethod.setAccessible(true);
-            boolean pass = Boolean.TRUE.equals(passMethod.invoke(probe, pkg));
-            WindowManager manager = context.getSystemService(WindowManager.class);
-            boolean cross = manager != null && manager.isCrossWindowBlurEnabled();
-            return pkg + "\nmask=0x" + Integer.toHexString(mask)
-                    + " | MiGlass " + ((mask & 8) != 0 ? "allowed" : "not allowed")
-                    + " | pass_blur=" + pass + " | cross-window blur=" + cross
-                    + "\nAdaptive native tone mapping: " + (GboardMiGlassAdaptive.supported(Build.VERSION.SDK_INT)?"Android 37 inverse-tone shader; no sampling permission needed":"stock; shader ABI not verified");
-        } catch (Throwable failure) {
-            return "Material probe unavailable: " + reason(failure);
-        }
+    /** Runtime capabilities, not a claim that cross-window pixels can be sampled. */
+    static String probe(Context context){
+        if(Build.VERSION.SDK_INT<31)return "Android API below 31";
+        try{
+            WindowManager manager=context.getSystemService(WindowManager.class);
+            boolean cross=manager!=null&&manager.isCrossWindowBlurEnabled();
+            return context.getPackageName()+"\nCross-window blur="+cross
+                    +"\nMiuix AGSL rim="+(Build.VERSION.SDK_INT>=33?"supported":"requires Android 13")
+                    +"\nNo native MiGlass; no framebuffer sampling";
+        }catch(Throwable t){return "Blur probe unavailable: "+reason(t);}
     }
 }

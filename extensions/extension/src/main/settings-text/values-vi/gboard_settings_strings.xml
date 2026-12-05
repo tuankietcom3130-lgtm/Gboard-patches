@@ -1251,14 +1251,14 @@
     <string name="gboard_patches_hide_long_press_accents_presets_apply">Áp dụng</string>
     <string name="gboard_patches_frosted_glass_match_bottom_color_title">Đồng bộ màu thanh Frequently</string>
     <string name="gboard_patches_frosted_glass_match_bottom_color_summary">Khi tắt MiGlass, lấy màu nền chủ đề Gboard cho thanh dưới Xiaomi và giữ icon dễ nhìn. Không làm mờ.</string>
-    <string name="gboard_patches_miglass_light_tint_title">Lớp màu kính sáng</string>
-    <string name="gboard_patches_miglass_dark_tint_title">Lớp màu kính tối</string>
-    <string name="gboard_patches_miglass_contrast_tint_summary">Lớp màu cố định khi tắt Adaptive; chỉnh cường độ kính tương phản ngược ở chế độ Nâng cao. Cơ bản dùng mức cố định.</string>
+    <string name="gboard_patches_miglass_light_tint_title">Cường độ màu kính sáng</string>
+    <string name="gboard_patches_miglass_dark_tint_title">Cường độ màu kính tối</string>
+    <string name="gboard_patches_miglass_contrast_tint_summary">Cường độ lớp màu trung tính; 100 tương ứng độ đục tối đa 35%. Giữ blur xuyên cửa sổ.</string>
     <string name="gboard_patches_miglass_toolbar_start">Lề đầu thanh công cụ</string>
     <string name="gboard_patches_miglass_toolbar_end">Lề cuối thanh công cụ</string>
-    <string name="gboard_patches_miglass_toolbar_top">Lề trên thanh công cụ</string>
+    <string name="gboard_patches_miglass_toolbar_top">Khoảng trống phía trên toolbar</string>
     <string name="gboard_patches_miglass_toolbar_spacing">Khoảng cách biểu tượng thanh công cụ</string>
-    <string name="gboard_patches_miglass_toolbar_summary">Khoảng cách thêm so với gốc. 0 giữ nguyên; tự giới hạn theo không gian còn lại.</string>
+    <string name="gboard_patches_miglass_toolbar_summary">Khoảng trống dọc bên ngoài hoặc lề ngang. Lề dọc tăng chiều cao vùng toolbar nếu bố cục hỗ trợ, không ép icon. Bố cục không hỗ trợ giữ nguyên.</string>
     <string name="gboard_patches_miglass_adaptive_title">Adaptive MiGlass</string>
     <string name="gboard_patches_miglass_adaptive_off">Tắt (theo chủ đề bàn phím)</string>
     <string name="gboard_patches_miglass_adaptive_basic">Cơ bản (kính tương phản ngược)</string>
@@ -1266,5 +1266,7 @@
     <string name="gboard_patches_miglass_adaptive_summary">Shader Xiaomi Android 37 chỉnh độ sáng kính theo hướng đối lập với nền trong phạm vi bảng màu bàn phím hiện tại. Không đo hay đổi chủ đề ứng dụng/bàn phím hoặc đổi màu chữ. ABI khác dùng kính gốc.</string>
     <string name="gboard_patches_miglass_adaptive_sync">Đồng bộ kính clipboard</string>
     <string name="gboard_patches_miglass_adaptive_sync_summary">Dùng cùng shader thích ứng native trên khung clipboard chung. Tắt sẽ dùng kính cố định theo chủ đề bàn phím. Frequently và bàn phím dùng chung một khung kính.</string>
-    <string name="gboard_patches_miglass_toolbar_bottom">Lề dưới thanh công cụ</string>
+    <string name="gboard_patches_miglass_toolbar_bottom">Khoảng trống phía dưới toolbar</string>
+    <string name="gboard_patches_miuix_key_rim_title">Viền kính trên từng phím</string>
+    <string name="gboard_patches_miuix_key_rim_summary">Áp dụng viền phản sáng Miuix cho phím có nền sẵn, giữ nguyên chữ, vùng chạm và nền phím.</string>
 </resources>
