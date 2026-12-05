@@ -11,12 +11,14 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.FrameLayout;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
 /** Optional single backing panel for the stock Xiaomi bottom module and docked Gboard. */
 final class GboardMiGlassOemPanel {
     private static final String MANAGER = "com.miui.inputmethod.InputMethodBottomManager";
+    private static final String INJECTOR = "android.inputmethodservice.InputMethodServiceInjector";
     private static final String WRAPPER = "com.miui.inputmethod.InputMethodBottomView";
     private static final int BOTTOM_ID = 0x7f0a019f;
     private FrameLayout host;
@@ -28,6 +30,78 @@ final class GboardMiGlassOemPanel {
     private boolean oldClip;
     private final Map<Drawable,Integer> alphas = new IdentityHashMap<>();
     String reason = "OEM bottom not checked";
+    private String loaderSource = "not resolved";
+
+    /** Use the loader recorded by Xiaomi at addMiuiBottomView, not the keyboard theme context.
+     * Fallback can use the defining loader of a verified, visible OEM wrapper in the live IME.
+     * Never create a new class loader or load a second copy of the module. */
+    private Class<?> resolveManager(Window window, View root) throws ReflectiveOperationException {
+        loaderSource = "injector";
+        Throwable injectorFailure;
+        try {
+            Class<?> injector = Class.forName(INJECTOR, false,
+                    android.inputmethodservice.InputMethodService.class.getClassLoader());
+            Object loader = field(injector, null, "sClassLoader");
+            if (!(loader instanceof ClassLoader module))
+                throw new ClassNotFoundException("Xiaomi module loader not yet initialized");
+            Class<?> manager = Class.forName(MANAGER, false, module);
+            Object raw = field(manager, null, "sBottomView");
+            if (raw instanceof View bar && bar.getRootView() == root.getRootView())
+                return manager;
+            throw new ClassNotFoundException("injector bottom belongs to another or unfinished window");
+        } catch (Throwable failure) {
+            injectorFailure = failure;
+        }
+
+        loaderSource = "live-wrapper";
+        ArrayList<View> matches = new ArrayList<>();
+        collectWrappers(window.getDecorView(), root.getWindowToken(), matches);
+        if (matches.size() == 1) {
+            View wrapper = matches.get(0);
+            Class<?> manager = Class.forName(MANAGER, false, wrapper.getClass().getClassLoader());
+            Object raw = field(manager, null, "sBottomView");
+            if (raw instanceof View bar && bar.getId() == BOTTOM_ID
+                    && descendant(bar, wrapper) && bar.getRootView() == root.getRootView())
+                return manager;
+            throw new ClassNotFoundException("live-wrapper manager bottom mismatch");
+        }
+        throw new ClassNotFoundException("injector=" + GboardMiGlassStatus.reason(injectorFailure)
+                + ", visible wrappers=" + matches.size());
+    }
+
+    private static void collectWrappers(View v, Object token, ArrayList<View> matches) {
+        if (v == null || v.getVisibility() != View.VISIBLE || matches.size() > 1) return;
+        if (WRAPPER.equals(v.getClass().getName()) && v.isAttachedToWindow()
+                && v.getWindowToken() == token && token != null) {
+            View candidate = v.findViewById(BOTTOM_ID);
+            if (candidate != null && candidate.isShown()) matches.add(v);
+            return;
+        }
+        if (v instanceof ViewGroup group)
+            for (int i = 0; i < group.getChildCount(); i++)
+                collectWrappers(group.getChildAt(i), token, matches);
+    }
+
+    private static String bounds(View v) {
+        if (v == null) return "null";
+        int[] xy = location(v);
+        return v.getClass().getSimpleName() + "#" + Integer.toHexString(v.getId()) + ":"
+                + v.getWidth() + "x" + v.getHeight() + "@" + xy[0] + "/" + xy[1];
+    }
+
+    /** The nearest common FrameLayout is an alternative to the standard content host.
+     * The same exact region, transparent path and bounded checks still apply. */
+    private static FrameLayout sharedFrame(Window window, View root, View bar) {
+        View content = window.findViewById(android.R.id.content);
+        if (content instanceof FrameLayout frame && frame != root && frame != bar
+                && descendant(root, frame) && descendant(bar, frame)) return frame;
+        for (View v = root.getParent() instanceof View p ? p : null; v != null;
+                v = v.getParent() instanceof View p ? p : null) {
+            if (v instanceof FrameLayout frame && frame != bar && descendant(bar, frame)
+                    && descendant(frame, window.getDecorView())) return frame;
+        }
+        return null;
+    }
 
     View input() { return input; }
     View panel() { return panel; }
@@ -56,20 +130,20 @@ final class GboardMiGlassOemPanel {
     static boolean adjacent(int keyboardBottom, int inputBottom, int toolbarTop) {
         return keyboardBottom <= toolbarTop && Math.abs((long) inputBottom - toolbarTop) <= 2;
     }
-    private static boolean transparentPath(View child, View stop, View[] permitted) {
+    private static View opaqueAncestor(View child, View stop, View[] permitted) {
         for (View v = child.getParent() instanceof View p ? p : null; v != null && v != stop;
                 v = v.getParent() instanceof View p ? p : null) {
             boolean allowed = false;
             for (View a : permitted) if (a == v) { allowed = true; break; }
             Drawable d = v.getBackground();
             if (!allowed && d != null && d.getAlpha() != 0
-                    && !(d instanceof ColorDrawable c && Color.alpha(c.getColor()) == 0)) return false;
+                    && !(d instanceof ColorDrawable c && Color.alpha(c.getColor()) == 0)) return v;
         }
-        return true;
+        return null;
     }
     private View fail(Window w, GboardMiGlassBackend.Session glass, String why) {
         clear(w, glass);
-        reason = "OEM stock: " + why;
+        reason = "OEM stock: " + why + "; loader=" + loaderSource;
         return null;
     }
 
@@ -80,7 +154,7 @@ final class GboardMiGlassOemPanel {
         try {
             if (inputView == null || !root.isShown())
                 return fail(w, glass, "docked InputView unavailable");
-            Class<?> manager = Class.forName(MANAGER, false, root.getContext().getClassLoader());
+            Class<?> manager = resolveManager(w, root);
             Object raw = field(manager, null, "sBottomView");
             if (!(raw instanceof View bar) || bar.getId() != BOTTOM_ID || !bar.isShown()
                     || !bar.isAttachedToWindow() || bar.getWindowToken() != root.getWindowToken())
@@ -99,14 +173,16 @@ final class GboardMiGlassOemPanel {
                     || !WRAPPER.equals(wrapper.getClass().getName()) || wrapper.getParent() != area
                     || !sameBounds(bar, layout) || !sameBounds(bar, wrapper))
                 return fail(w, glass, "bottom wrapper geometry mismatch");
-            View content = w.findViewById(android.R.id.content);
-            if (!(content instanceof FrameLayout frame) || !descendant(root, frame)
-                    || !descendant(bar, frame) || frame == root || frame == bar)
-                return fail(w, glass, "no shared content FrameLayout");
+            FrameLayout frame = sharedFrame(w, root, bar);
+            if (frame == null)
+                return fail(w, glass, "no shared FrameLayout; keyboard=" + bounds(root)
+                        + ", toolbar=" + bounds(bar) + ", area=" + bounds(area));
             View[] layers = sameBounds(bar, area)
                     ? new View[]{bar, layout, wrapper, area} : new View[]{bar, layout, wrapper};
-            if (!transparentPath(root, frame, layers) || !transparentPath(bar, frame, layers))
-                return fail(w, glass, "opaque ancestor outside known bottom backgrounds");
+            View opaque = opaqueAncestor(root, frame, layers);
+            if (opaque == null) opaque = opaqueAncestor(bar, frame, layers);
+            if (opaque != null)
+                return fail(w, glass, "opaque ancestor " + bounds(opaque));
             int[] k = location(root), b = location(bar), in = location(inputView), h = location(frame);
             int pw = root.getWidth(), ph = b[1] + bar.getHeight() - k[1];
             int px = k[0] - h[0], py = k[1] - h[1];
@@ -117,7 +193,9 @@ final class GboardMiGlassOemPanel {
                     || (long) py + ph > frame.getHeight()
                     || !GboardFrostedGlassRuntime.isBoundedSurface(ph,
                             root.getResources().getDisplayMetrics().heightPixels))
-                return fail(w, glass, "nonadjacent or unbounded geometry");
+                return fail(w, glass, "nonadjacent or unbounded geometry; keyboard=" + bounds(root)
+                        + ", input=" + bounds(inputView) + ", toolbar=" + bounds(bar)
+                        + ", host=" + bounds(frame) + ", padding=" + inputView.getPaddingBottom());
             if (host != frame || bottom != bar || input != inputView || panel == null
                     || panel.getParent() != frame) {
                 clear(w, glass);
@@ -153,7 +231,8 @@ final class GboardMiGlassOemPanel {
                 return null;
             }
             pending = 0;
-            reason = "OEM single panel " + pw + "x" + ph + ", bottom=" + bar.getHeight();
+            reason = "OEM single panel " + pw + "x" + ph + ", bottom=" + bar.getHeight()
+                    + ", loader=" + loaderSource;
             return panel;
         } catch (Throwable t) {
             return fail(w, glass, GboardMiGlassStatus.reason(t));
