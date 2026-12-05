@@ -118,6 +118,8 @@ final class GboardMiGlassBackend {
         private final GboardMiGlassCornerClip corners = new GboardMiGlassCornerClip();
         private float[] roundedRadiiDp;
         private String cornerStatus = "corners=stock";
+        private String toolbarStatus = "toolbarInset=stock";
+        void setToolbarStatus(String value) { toolbarStatus = value; }
 
         void setRoundedRadii(float[] radii) {
             roundedRadiiDp = radii == null ? null : radii.clone();
@@ -146,7 +148,7 @@ final class GboardMiGlassBackend {
         boolean owns(View view) { return view != null && target == view; }
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope)
-                + "; " + cornerStatus; }
+                + "; " + cornerStatus + "; " + toolbarStatus; }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
             report(window);

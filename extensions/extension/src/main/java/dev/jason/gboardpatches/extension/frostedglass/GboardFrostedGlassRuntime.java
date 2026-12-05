@@ -510,8 +510,9 @@ public final class GboardFrostedGlassRuntime {
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
                 state.navigationEnabled = GboardFrostedGlassSettingsRuntime.isSeamlessNavBarEnabled();
                 // Reuse the exact Rounded Keyboard preferences and TL/TR/BL/BR order.
-                state.miGlass.setRoundedRadii(
-                        GboardRoundedKeyboardRuntime.resolveEffectiveRadiiDp(KEYBOARD_ROOT_TAG));
+                state.roundedRadiiDp =
+                        GboardRoundedKeyboardRuntime.resolveEffectiveRadiiDp(KEYBOARD_ROOT_TAG);
+                state.miGlass.setRoundedRadii(state.roundedRadiiDp);
                 state.settingsLoaded = true;
                 state.settingsLoadedAt = SystemClock.uptimeMillis();
             }
@@ -626,6 +627,14 @@ public final class GboardFrostedGlassRuntime {
             if (state.suspendedReason != null) {
                 state.suspendedReason = null;
                 state.structureDirty = true;
+            }
+            // Only the visible keyboard header gets insets, never the common panel.
+            // The same root stays full width, preserving T14/T18 geometry.
+            try {
+                state.miGlass.setToolbarStatus(state.toolbarInset.apply(root, state.roundedRadiiDp));
+            } catch (Throwable failure) {
+                cleanupStep(() -> state.toolbarInset.clear());
+                state.miGlass.setToolbarStatus("toolbarInset=stock; " + GboardMiGlassStatus.reason(failure));
             }
             if (state.windowBackgroundChanged && state.windowBlurRoot == root) {
                 GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
@@ -1944,6 +1953,8 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void clearBlurEffects(Window window, State state) {
+        cleanupStep(() -> state.toolbarInset.clear());
+        state.miGlass.setToolbarStatus("toolbarInset=stock");
         cleanupStep(() -> state.oemPanel.clearColor());
         cleanupStep(() -> state.popupPaint.clear(window));
         cleanupStep(() -> state.oemPanel.clear(window, state.miGlass));
@@ -2298,6 +2309,8 @@ public final class GboardFrostedGlassRuntime {
 
     private static final class State {
         final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
+        final GboardMiGlassToolbarInset toolbarInset = new GboardMiGlassToolbarInset();
+        float[] roundedRadiiDp;
         final NativeGlassPanel nativePanel = new NativeGlassPanel();
         final GboardMiGlassOemPanel oemPanel = new GboardMiGlassOemPanel();
         final GboardMiGlassOemPopup popupPaint = new GboardMiGlassOemPopup();
