@@ -11,7 +11,6 @@ import android.os.Build;
 import android.os.IBinder;
 import android.view.View;
 import android.view.Window;
-import androidx.annotation.RequiresApi;
 import java.util.function.Consumer;
 
 /** Historical class name retained for the OEM shared-panel geometry. No MiGlass material calls. */
@@ -21,7 +20,7 @@ final class GboardMiGlassBackend {
     static int scaledRadius(int preset,int radiusPx){
         return Math.max(1,Math.round(preset*Math.min(160,Math.max(1,radiusPx))/160f));
     }
-    @RequiresApi(31)
+    // State queries and cleanup are API 26-safe; actual blur creation is gated below.
     static final class Session {
         private View target;
         private IBinder token;
@@ -91,7 +90,7 @@ final class GboardMiGlassBackend {
                     combined=new GboardFrostedGlassLayerDrawable(layers,d){
                         @Override public void getOutline(Outline out){
                             if(!owned&&original!=null)original.getOutline(out);
-                            else if(shape!=null)out.setPath(shape.path(0,0));
+                            else if(shape!=null&&Build.VERSION.SDK_INT>=30)out.setPath(shape.path(0,0));
                             else out.setEmpty();
                         }
                     };

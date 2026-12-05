@@ -22,6 +22,10 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :patches:buildAndroid generatePatchesList
+      - name: Print full lint diagnostics on build failure
+        if: failure()
+        run: |
+          find extensions/extension/build -type f -name 'lint-results-debug.txt' -print -exec cat {} \; 2>/dev/null || true
       - name: Verify Miuix Glass T1 runtime in primary bundle
         run: |
           python3 - <<'PY'
