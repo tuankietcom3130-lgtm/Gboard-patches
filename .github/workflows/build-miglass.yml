@@ -1,4 +1,4 @@
-name: Build Gboard MiGlass Test 17
+name: Build Gboard MiGlass Test 18
 on:
   push:
     branches: [miglass-test3]
@@ -22,24 +22,24 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :patches:buildAndroid generatePatchesList
-      - name: Verify Test 17 runtime in primary bundle
+      - name: Verify Test 18 runtime in primary bundle
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          p = Path("patches/build/libs/patches-4.7.14-miglass.17.mpp")
+          p = Path("patches/build/libs/patches-4.7.15-miglass.18.mpp")
           assert p.is_file(), p
           with zipfile.ZipFile(p) as z:
               dex = z.read("extensions/gboard-patches.rve")
-              for marker in (b"GboardMiGlass17", b"GboardMiGlassStatus", b"MiGlass T17", b"nav=OEM-single-panel", b"sClassLoader", b"live-wrapper", b"MiGlass temporarily suspended:", b"sClipboardWindow", b"sSwitchWindow", b"popup=clipboard-shared-transparent", b"pref_miglass_match_oem_bottom_color", b"OEM bottom=theme-color", b"popup=switch-rounded-stock-tint"):
+              for marker in (b"GboardMiGlass18", b"GboardMiGlassStatus", b"MiGlass T18", b"nav=OEM-single-panel", b"sClassLoader", b"live-wrapper", b"MiGlass temporarily suspended:", b"sClipboardWindow", b"sSwitchWindow", b"popup=clipboard-shared-transparent", b"pref_miglass_match_oem_bottom_color", b"OEM bottom=theme-color", b"popup=switch-rounded-stock-tint", b"clipboard common panel", b"findImeInputArea"):
                   assert marker in dex, marker
-          print("Verified MiGlass Test 17 extension markers:", p)
+          print("Verified MiGlass Test 18 extension markers:", p)
           PY
       - name: Upload patch bundle
         uses: actions/upload-artifact@v4
         with:
-          name: Gboard-MiGlass-Test17-Morphe
+          name: Gboard-MiGlass-Test18-Morphe
           if-no-files-found: error
           path: |
-            patches/build/libs/patches-4.7.14-miglass.17.mpp
+            patches/build/libs/patches-4.7.15-miglass.18.mpp
             patches-list.json

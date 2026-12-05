@@ -93,31 +93,128 @@ final class GboardMiGlassOemPanel {
         }
     }
 
-    /** Retain T14 only when a docked clipboard replaces the same measured region. */
-    boolean coversClipboard(Window w, View target, GboardMiGlassBackend.Session glass) {
-        if (panel == null || bottom == null || input == null || !glass.isActive()
-                || !glass.owns(panel) || !panel.isShown() || !panel.isAttachedToWindow()
-                || !bottom.isShown() || target == null
-                || !target.isAttachedToWindow() || !target.isShown()
-                || panel.getWindowToken() != w.getDecorView().getWindowToken()) return false;
-        View area = w.findViewById(android.R.id.inputArea);
-        if (area == null || !descendant(input, area) || descendant(panel, area)
-                || descendant(bottom, area) || area.getWindowToken() != panel.getWindowToken()) return false;
-        int[] p = new int[2], b = new int[2], t = new int[2];
-        panel.getLocationOnScreen(p); bottom.getLocationOnScreen(b); target.getLocationOnScreen(t);
-        return panel.getWidth() > 0 && target.getHeight() > 0 && bottom.getHeight() > 0
-                && Math.abs(p[0] - t[0]) <= 2 && Math.abs(p[1] - t[1]) <= 2
-                && Math.abs(panel.getWidth() - target.getWidth()) <= 2
-                && Math.abs(b[0] - p[0]) <= 2 && Math.abs(bottom.getWidth() - panel.getWidth()) <= 2
-                && Math.abs(b[1] + bottom.getHeight() - p[1] - panel.getHeight()) <= 2
-                && t[1] + target.getHeight() <= b[1] + 2
-                && b[1] - t[1] - target.getHeight() <= input.getPaddingBottom() + 2;
+    /** Use the real clipboard's screen bounds, not a snapshot of the former keyboard.
+     * The stock module aligns its popup asynchronously after showAtLocation. */
+    View prepareClipboard(Window w, GboardMiGlassBackend.Session glass, View target, View area) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null;
+        try {
+            if (!GboardMiGlassOemPopup.measured(target) || area == null || !area.isAttachedToWindow()
+                    || area.getRootView() != w.getDecorView() || area.getVisibility() == View.GONE) {
+                reason = "clipboard waiting for measured popup/inputArea";
+                return null;
+            }
+            Class<?> manager = resolveManager(w, w.getDecorView());
+            Object raw = field(manager, null, "sBottomView");
+            if (!(raw instanceof View bar) || bar.getId() != BOTTOM_ID || !bar.isShown()
+                    || !bar.isAttachedToWindow() || bar.getWindowToken() != area.getWindowToken()
+                    || (Integer) field(View.class, bar, "mMaterialType") != 0) {
+                reason = "clipboard waiting for stock toolbar";
+                return null;
+            }
+            popupManager = manager;
+            Object helper = field(manager, null, "sBottomViewHelper");
+            Object areaObject = helper == null ? null : field(helper.getClass(), helper, "mMiuiBottomArea");
+            if (!(areaObject instanceof View bottomArea)
+                    || !(bar.getParent() instanceof View layout)
+                    || !(layout.getParent() instanceof View wrapper)
+                    || !WRAPPER.equals(wrapper.getClass().getName()) || wrapper.getParent() != bottomArea
+                    || !sameBounds(bar, layout) || !sameBounds(bar, wrapper)) {
+                reason = "clipboard toolbar wrappers mismatch";
+                return null;
+            }
+            FrameLayout frame = sharedFrame(w, area, bar);
+            if (frame == null || descendant(frame, area) || descendant(bar, area)) {
+                reason = "clipboard no common host outside inputArea";
+                return null;
+            }
+            View[] layers = sameBounds(bar, bottomArea)
+                    ? new View[]{bar, layout, wrapper, bottomArea} : new View[]{bar, layout, wrapper};
+            View opaque = opaqueAncestor(area, frame, layers);
+            if (opaque == null) opaque = opaqueAncestor(bar, frame, layers);
+            if (opaque != null) {
+                reason = "clipboard opaque ancestor " + bounds(opaque);
+                return null;
+            }
+            int[] t = new int[2], b = new int[2], a = new int[2], f = new int[2];
+            target.getLocationOnScreen(t); bar.getLocationOnScreen(b);
+            area.getLocationOnScreen(a); frame.getLocationOnScreen(f);
+            int pw = target.getWidth(), ph = b[1] + bar.getHeight() - t[1];
+            int px = t[0] - f[0], py = t[1] - f[1];
+            int gap = b[1] - t[1] - target.getHeight();
+            // Only a full-width replacement adjacent to the stock bottom strip.
+            // Xiaomi may leave a small keyboard padding gap before the toolbar.
+            int maxGap = Math.min(96, Math.max(2, area.getPaddingBottom() + 2));
+            if (input != null) maxGap = Math.min(96, Math.max(maxGap, input.getPaddingBottom() + 2));
+            // A normal Xiaomi padding is at most 32dp. Never bridge a large empty region.
+            maxGap = Math.max(maxGap, Math.min(96,
+                    Math.round(32f * area.getResources().getDisplayMetrics().density)));
+            if (pw <= 0 || target.getHeight() <= 0 || bar.getHeight() <= 0
+                    || Math.abs(t[0] - b[0]) > 2 || Math.abs(pw - bar.getWidth()) > 2
+                    || t[0] < a[0] - 2 || t[0] + pw > a[0] + area.getWidth() + 2
+                    || t[1] < a[1] - 2 || t[1] + target.getHeight() > a[1] + area.getHeight() + 2
+                    || gap < -2 || gap > maxGap
+                    || px < 0 || py < 0 || (long) px + pw > frame.getWidth()
+                    || (long) py + ph > frame.getHeight()
+                    || !GboardFrostedGlassRuntime.isBoundedSurface(ph,
+                            area.getResources().getDisplayMetrics().heightPixels)) {
+                reason = "clipboard geometry: popup=" + pw + "x" + target.getHeight()
+                        + "@" + t[0] + "/" + t[1] + ", bar=" + bar.getWidth() + "x"
+                        + bar.getHeight() + "@" + b[0] + "/" + b[1]
+                        + ", inputArea=" + area.getWidth() + "x" + area.getHeight()
+                        + "@" + a[0] + "/" + a[1] + ", host=" + frame.getWidth() + "x"
+                        + frame.getHeight() + "@" + f[0] + "/" + f[1] + ", gap=" + gap;
+                return null;
+            }
+            if (host != frame || bottom != bar || panel == null || panel.getParent() != frame) {
+                clear(w, glass);
+                host = frame; bottom = bar; input = area; paint = layers;
+                oldClip = frame.getClipToPadding();
+                panel = new View(frame.getContext());
+                panel.setBackgroundColor(Color.TRANSPARENT);
+                panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                panel.setFocusable(false); panel.setClickable(false); panel.setWillNotDraw(false);
+                frame.setClipToPadding(false);
+                x = px; y = py; width = pw; height = ph;
+                frame.addView(panel, 0, params(frame));
+                frame.postInvalidateOnAnimation();
+                reason = "clipboard common panel awaiting measure";
+                return null;
+            }
+            paint = layers;
+            if (x != px || y != py || width != pw || height != ph) {
+                if (glass.owns(panel)) glass.clear(w);
+                restorePaint();
+                x = px; y = py; width = pw; height = ph;
+                panel.setLayoutParams(params(frame));
+                frame.postInvalidateOnAnimation();
+                reason = "clipboard common panel awaiting relayout";
+                return null;
+            }
+            int[] p = new int[2]; panel.getLocationOnScreen(p);
+            if (!panel.isAttachedToWindow() || !panel.isShown()
+                    || panel.getWindowToken() != area.getWindowToken()
+                    || frame.indexOfChild(panel) != 0 || p[0] != t[0] || p[1] != t[1]
+                    || panel.getWidth() != pw || panel.getHeight() != ph) {
+                frame.postInvalidateOnAnimation();
+                reason = "clipboard common panel awaiting exact measure";
+                return null;
+            }
+            reason = "clipboard common panel " + pw + "x" + ph + ", bottom="
+                    + bar.getHeight() + ", gap=" + gap + ", loader=" + loaderSource;
+            return panel;
+        } catch (Throwable t) {
+            reason = "clipboard common panel: " + GboardMiGlassStatus.reason(t);
+            return null;
+        }
     }
 
     String openPopup(Window window) {
         Class<?> manager = popupManager;
-        if (manager == null) return null;
         try {
+            if (manager == null) {
+                manager = resolveManager(window, window.getDecorView());
+                popupManager = manager;
+            }
             Object raw = field(manager, null, "sBottomView");
             if (!(raw instanceof View bar) || bar.getRootView() != window.getDecorView()) return null;
             if (visiblePopup(field(manager, null, "sClipboardWindow"))) return "clipboard";
@@ -355,10 +452,14 @@ final class GboardMiGlassOemPanel {
         rejectedToken = bottom == null ? null : bottom.getWindowToken();
         fail(w, glass, why);
     }
-    void clear(Window w, GboardMiGlassBackend.Session glass) {
+    private void restorePaint() {
         for (Map.Entry<Drawable,Integer> e : alphas.entrySet())
             try { e.getKey().setAlpha(e.getValue()); } catch (Throwable ignored) {}
         alphas.clear();
+    }
+
+    void clear(Window w, GboardMiGlassBackend.Session glass) {
+        restorePaint();
         if (glass.owns(panel)) glass.clear(w);
         FrameLayout f = host;
         View p = panel;

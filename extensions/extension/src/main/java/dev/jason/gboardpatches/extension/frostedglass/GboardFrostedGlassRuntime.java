@@ -551,6 +551,8 @@ public final class GboardFrostedGlassRuntime {
             String popup = state.oemPanel.openPopup(window);
             if (!java.util.Objects.equals(popup, state.observedOemPopup)) {
                 state.popupSince = SystemClock.uptimeMillis();
+                state.clipboardRejected = false;
+                state.clipboardPendingSince = state.popupSince;
                 state.popupPaint.clear(window);
             }
             state.observedOemPopup = popup;
@@ -558,26 +560,51 @@ public final class GboardFrostedGlassRuntime {
             android.widget.PopupWindow popupWindow = state.oemPanel.currentPopup(window, popup);
             View popupTarget = GboardMiGlassOemPopup.target(popupWindow, popup);
             if ("clipboard".equals(popup)) {
+                if (state.clipboardRejected) { state.ready = true; return; }
                 boolean cross = canUseBackgroundBlur(context);
-                if (state.navigationEnabled && state.oemPanel.coversClipboard(window, popupTarget, state.miGlass)
-                        && state.popupPaint.apply(window, popupWindow, popup, popupTarget, true,
-                                radiusPx, state.miGlass.isDark(), "shared-keyboard", cross)) {
-                    state.oemPanel.hideStock();
+                View inputArea = GboardMiGlassOemPopup.inputArea(popupWindow, window);
+                // Preserve exactly one native material in the IME; never blur a popup
+                // independently (that would sample Gboard's glyphs).
+                View common = null;
+                if (state.navigationEnabled && cross && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        && state.localRenderNode == null && state.localBlurDrawable == null
+                        && !state.windowBlurApplied) {
+                    state.nativePanel.clear(window, state.miGlass);
+                    common = state.oemPanel.prepareClipboard(window, state.miGlass, popupTarget, inputArea);
+                    if (common != null) {
+                        state.miGlass.setScope("nav=OEM-single-panel; " + state.oemPanel.reason);
+                        boolean accepted = state.miGlass.apply(window, common, radiusPx,
+                                isBoundedKeyboardRoot(window, common), cross,
+                                state.lastGlassDark, "last-keyboard-theme");
+                        if (accepted && state.popupPaint.apply(window, popupWindow, popup, popupTarget,
+                                true, radiusPx, state.lastGlassDark, "shared-keyboard", cross)) {
+                            state.oemPanel.hideStock();
+                            state.clipboardPendingSince = 0;
+                            state.ready = true;
+                            state.miGlass.setScope("nav=OEM-single-panel; " + state.oemPanel.reason
+                                    + "; " + state.popupPaint.reason);
+                            GboardMiGlassStatus.report(context, state.miGlass.decision());
+                            return;
+                        }
+                    }
+                }
+                // Keep stock paint during Xiaomi's post-show alignment and layout. A
+                // pending measurement is not a permanent rejection. Retry briefly.
+                if (state.clipboardPendingSince == 0)
+                    state.clipboardPendingSince = SystemClock.uptimeMillis();
+                if (SystemClock.uptimeMillis() - state.clipboardPendingSince < 1500L
+                        && state.navigationEnabled && cross) {
+                    state.popupPaint.clear(window);
                     state.ready = true;
-                    GboardMiGlassStatus.report(context, state.miGlass.decision() + "; " + state.popupPaint.reason);
+                    GboardMiGlassStatus.report(context, "popup=clipboard-pending; "
+                            + state.oemPanel.reason + "; " + state.popupPaint.reason);
                     return;
                 }
-                // Allow the actual popup to finish attaching before removing a valid old backing.
-                if (!GboardMiGlassOemPopup.measured(popupTarget)
-                        && SystemClock.uptimeMillis() - state.popupSince < 350L
-                        && state.miGlass.isActive() && state.oemPanel.pending()) {
-                    state.ready = true;
-                    return;
-                }
-                String why = state.popupPaint.reason;
-                suspendGlass(window, context, state, "OEM clipboard geometry/alpha mismatch");
-                GboardMiGlassStatus.report(context,
-                        "popup=clipboard-stock; no second blur; " + why);
+                String why = state.oemPanel.reason + "; " + state.popupPaint.reason
+                        + "; native=" + state.miGlass.decision();
+                state.clipboardRejected = true;
+                suspendGlass(window, context, state, "OEM clipboard could not share bounded panel");
+                GboardMiGlassStatus.report(context, "popup=clipboard-stock; " + why);
                 return;
             }
             if (popup == null) state.popupPaint.clear(window);
@@ -2261,6 +2288,8 @@ public final class GboardFrostedGlassRuntime {
         final GboardMiGlassOemPopup popupPaint = new GboardMiGlassOemPopup();
         boolean lastGlassDark;
         long popupSince;
+        long clipboardPendingSince;
+        boolean clipboardRejected;
         String observedOemPopup;
         String suspendedReason;
         Runnable oemPopupWatch;

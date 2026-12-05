@@ -5,6 +5,8 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.SystemClock;
+import java.lang.reflect.Method;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -22,6 +24,8 @@ final class GboardMiGlassOemPopup {
     private static final int CLIPBOARD_ID = 0x7f0a01a1;
     private static final int SWITCH_ID = 0x7f0a02c6;
     private View hiddenInputArea;
+    private float savedInputAlpha;
+    private long hiddenAt;
     private final Map<Drawable,Integer> alphas = new IdentityHashMap<>();
     private View target;
     private PopupWindow owner;
@@ -46,6 +50,18 @@ final class GboardMiGlassOemPopup {
             }
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    /** Use the stock Xiaomi helper from the actual clipboard instance. */
+    static View inputArea(PopupWindow popup, Window ime) {
+        if (popup == null || !CLIPBOARD.equals(popup.getClass().getName())) return null;
+        try {
+            Method method = popup.getClass().getDeclaredMethod("findImeInputArea");
+            method.setAccessible(true);
+            Object value = method.invoke(popup);
+            return value instanceof View v && v.getId() == 0x0102001e
+                    && v.getRootView() == ime.getDecorView() ? v : null;
+        } catch (Throwable ignored) { return null; }
     }
 
     static boolean measured(View view) {
@@ -114,19 +130,29 @@ final class GboardMiGlassOemPopup {
             Drawable outer = popup.getBackground();
             if (opaque(outer) && !backgrounds.contains(outer))
                 return fail(ime, "unmatched opaque PopupWindow background");
-            View input = ime.findViewById(android.R.id.inputArea);
+            View input = inputArea(popup, ime);
             if (input == null || !input.isAttachedToWindow()
                     || input.getRootView() != ime.getDecorView()
                     || input.getVisibility() == View.GONE)
                 return fail(ime, "IME input area unavailable");
-            // Geometry was verified by coversClipboard before this call.
-            // The stock module hides this area only on some branches. Hide the keys
-            // ourselves for the exact replacement region, leaving its layout intact.
-            if (input.getVisibility() == View.VISIBLE) {
+            // Do not change visibility/layout: Xiaomi's own dismiss path owns that.
+            // Alpha removes live key pixels while preserving the measured common host.
+            if (hiddenInputArea != null && hiddenInputArea != input)
+                return fail(ime, "clipboard inputArea changed");
+            if (input.isShown() && input.getAlpha() != 0f) {
+                savedInputAlpha = input.getAlpha();
                 hiddenInputArea = input;
-                input.setVisibility(View.INVISIBLE);
+                input.setAlpha(0f);
+                hiddenAt = SystemClock.uptimeMillis();
+                ime.getDecorView().postInvalidateOnAnimation();
             }
-            if (input.isShown()) return fail(ime, "keyboard input area still visible");
+            if (hiddenInputArea != null && SystemClock.uptimeMillis() - hiddenAt < 48L) {
+                reason = "popup=clipboard waiting for key pixels to clear";
+                ime.getDecorView().postInvalidateOnAnimation();
+                return true;
+            }
+            if (input.isShown() && input.getAlpha() != 0f)
+                return fail(ime, "keyboard pixels still visible");
             boolean changed = false;
             for (Drawable bg : backgrounds) {
                 bg.mutate();
@@ -154,9 +180,10 @@ final class GboardMiGlassOemPopup {
         alphas.clear();
         View hidden = hiddenInputArea;
         hiddenInputArea = null;
-        if (hidden != null && hidden.getVisibility() == View.INVISIBLE) {
-            try { hidden.setVisibility(View.VISIBLE); } catch (Throwable ignored) {}
+        if (hidden != null && hidden.getAlpha() == 0f) {
+            try { hidden.setAlpha(savedInputAlpha); } catch (Throwable ignored) {}
         }
+        hiddenAt = 0L;
         if (target != null) target.invalidate();
         target = null; owner = null; shared = false;
     }
