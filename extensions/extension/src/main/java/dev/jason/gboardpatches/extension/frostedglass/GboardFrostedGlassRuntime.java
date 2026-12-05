@@ -58,6 +58,8 @@ public final class GboardFrostedGlassRuntime {
     // Since Android 11 the IME gets onWindowHidden when its hide animation starts, so the
     // window keeps drawing while it slides out. Keep the glass until that animation ends.
     private static final long HIDE_RESTORE_MS = 500L;
+    // OEM popup windows can show or dismiss without laying out the IME itself.
+    private static final long OEM_POPUP_CHECK_MS = 160L;
     private static final int TARGET_SURFACE = 1;
     private static final int TARGET_KEY = 2;
     private static final int TARGET_ACTION_KEY = 4;
@@ -246,6 +248,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void detachObservers(State state) {
+        cancelOemPopupWatch(state);
         if (state.preDrawTree != null && state.preDrawTree.isAlive())
             state.preDrawTree.removeOnPreDrawListener(state.preDrawObserver);
         if (state.observedDecor != null && state.preDrawObserver != null) {
@@ -505,12 +508,23 @@ public final class GboardFrostedGlassRuntime {
             int radiusPx = state.radiusPx;
             int customOpacity = state.customOpacity;
             View decor = window.getDecorView();
-            // The first window layout can precede InputView inflation. Keep the observer
-            // alive until the semantic root arrives instead of disposing this session.
-            View root = resolveKeyboardRoot(decor, state);
-            if (root == null || !root.isAttachedToWindow()) {
-                GboardMiGlassStatus.report(context, "Waiting for semantic keyboard root");
+            String popup = state.oemPanel.openPopup(window);
+            state.observedOemPopup = popup;
+            scheduleOemPopupWatch(window, decor, state);
+            if (popup != null) {
+                suspendGlass(window, context, state, "OEM " + popup + " popup");
                 return;
+            }
+            // Xiaomi clipboard can hide inputArea without hiding the IME Window.
+            // Never leave a backing material spanning a now-hidden keyboard.
+            View root = resolveKeyboardRoot(decor, state);
+            if (root == null || !root.isAttachedToWindow() || !root.isShown()) {
+                suspendGlass(window, context, state, "keyboard root not visible");
+                return;
+            }
+            if (state.suspendedReason != null) {
+                state.suspendedReason = null;
+                state.structureDirty = true;
             }
             if (state.windowBackgroundChanged && state.windowBlurRoot == root) {
                 GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
@@ -529,6 +543,7 @@ public final class GboardFrostedGlassRuntime {
             // Prefer the keyboard-local compositor surface even for bounded windows: a
             // Window outline cannot express asymmetric corners or exclude the nav area.
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
+                scheduleOemPopupWatch(window, decor, state);
                 state.ready = true;
                 return;
             }
@@ -545,6 +560,54 @@ public final class GboardFrostedGlassRuntime {
         } catch (Throwable ignored) {
             disable(window);
         }
+    }
+
+    /** Restore only owned painting, preserving observers so keyboard glass resumes on close. */
+    private static void suspendGlass(Window window, Context context, State state, String reason) {
+        if (!reason.equals(state.suspendedReason) || state.applied || state.miGlass.isActive()
+                || state.oemPanel.pending() || state.nativePanel.surface != null) {
+            state.blurCommitPending = false;
+            cancelBlurCommitRedraw(state);
+            clearBlurEffects(window, state);
+            releaseWindowNavigation(window, state);
+            state.rootCache = null;
+            state.structureDirty = true;
+            state.suspendedReason = reason;
+            GboardMiGlassStatus.report(context, "MiGlass temporarily suspended: " + reason
+                    + "; stock paint restored; windowBlur=false");
+        }
+        // The normal pre-draw and popup watcher remain live; no fallback storm.
+        state.ready = true;
+    }
+
+    private static void scheduleOemPopupWatch(Window window, View decor, State state) {
+        if (state.oemPopupWatch != null || !state.oemPanel.canObservePopups()
+                || state.hiding || decor == null || !decor.isAttachedToWindow()) return;
+        Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (state.oemPopupWatch != this) return;
+                if (!isCurrent(window, state) || state.hiding || !decor.isAttachedToWindow()) {
+                    state.oemPopupWatch = null;
+                    state.oemPopupWatchHost = null;
+                    return;
+                }
+                String popup = state.oemPanel.openPopup(window);
+                if (!java.util.Objects.equals(popup, state.observedOemPopup))
+                    decor.postInvalidateOnAnimation();
+                decor.postDelayed(this, OEM_POPUP_CHECK_MS);
+            }
+        };
+        state.oemPopupWatchHost = decor;
+        state.oemPopupWatch = tick;
+        decor.postDelayed(tick, OEM_POPUP_CHECK_MS);
+    }
+
+    private static void cancelOemPopupWatch(State state) {
+        Runnable tick = state.oemPopupWatch;
+        View decor = state.oemPopupWatchHost;
+        state.oemPopupWatch = null;
+        state.oemPopupWatchHost = null;
+        if (tick != null && decor != null) cleanupStep(() -> decor.removeCallbacks(tick));
     }
 
     private static void applyWindowBlur(Window window, View root, GboardFrostedGlassShape shape,
@@ -2117,6 +2180,10 @@ public final class GboardFrostedGlassRuntime {
         final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
         final NativeGlassPanel nativePanel = new NativeGlassPanel();
         final GboardMiGlassOemPanel oemPanel = new GboardMiGlassOemPanel();
+        String observedOemPopup;
+        String suspendedReason;
+        Runnable oemPopupWatch;
+        View oemPopupWatchHost;
         boolean nativeNavStylingRejected;
         final NavigationSurface navigation = new NavigationSurface();
         final Drawable originalBackground;

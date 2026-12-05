@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.FrameLayout;
+import android.widget.PopupWindow;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -31,6 +32,30 @@ final class GboardMiGlassOemPanel {
     private final Map<Drawable,Integer> alphas = new IdentityHashMap<>();
     String reason = "OEM bottom not checked";
     private String loaderSource = "not resolved";
+    // Only the existing manager that passed the same-window check is observed.
+    private Class<?> popupManager;
+
+    boolean canObservePopups() { return popupManager != null; }
+
+    private static boolean visiblePopup(Object value) {
+        if (!(value instanceof PopupWindow popup)) return false;
+        if (popup.isShowing()) return true;
+        // Exit animations can leave the popup content attached after isShowing flips.
+        View content = popup.getContentView();
+        return content != null && content.isAttachedToWindow() && content.isShown();
+    }
+
+    String openPopup(Window window) {
+        Class<?> manager = popupManager;
+        if (manager == null) return null;
+        try {
+            Object raw = field(manager, null, "sBottomView");
+            if (!(raw instanceof View bar) || bar.getRootView() != window.getDecorView()) return null;
+            if (visiblePopup(field(manager, null, "sClipboardWindow"))) return "clipboard";
+            if (visiblePopup(field(manager, null, "sSwitchWindow"))) return "switch";
+        } catch (Throwable ignored) { /* Nonmatching OEM versions retain their existing path. */ }
+        return null;
+    }
 
     /** Use the loader recorded by Xiaomi at addMiuiBottomView, not the keyboard theme context.
      * Fallback can use the defining loader of a verified, visible OEM wrapper in the live IME.
@@ -159,6 +184,7 @@ final class GboardMiGlassOemPanel {
             if (!(raw instanceof View bar) || bar.getId() != BOTTOM_ID || !bar.isShown()
                     || !bar.isAttachedToWindow() || bar.getWindowToken() != root.getWindowToken())
                 return fail(w, glass, "bottom not visible in IME");
+            popupManager = manager;
             if (bar == rejectedBottom && bar.getWindowToken() == rejectedToken)
                 return fail(w, glass, "panel rejected for this attachment");
             // Do not compete with a separately installed BottomMiGlass V1/V2.
