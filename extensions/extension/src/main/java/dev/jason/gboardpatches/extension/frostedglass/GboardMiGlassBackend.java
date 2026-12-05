@@ -128,6 +128,7 @@ final class GboardMiGlassBackend {
         }
 
         boolean isActive() { return applied; }
+        boolean isDark() { return dark; }
         boolean owns(View view) { return view != null && target == view; }
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope); }
@@ -139,6 +140,17 @@ final class GboardMiGlassBackend {
 
         boolean apply(Window window, View root, int radius, boolean rootBounded,
                 boolean crossWindowBlur, boolean night, String themeSource) {
+            return applyInternal(window, root, radius, rootBounded, crossWindowBlur, night, themeSource, false);
+        }
+
+        boolean applyPopup(Window window, View root, int radius, boolean crossWindowBlur,
+                boolean night, String themeSource) {
+            // Caller verifies exact Xiaomi class, content identity, bounds and independent token.
+            return applyInternal(window, root, radius, true, crossWindowBlur, night, themeSource, true);
+        }
+
+        private boolean applyInternal(Window window, View root, int radius, boolean rootBounded,
+                boolean crossWindowBlur, boolean night, String themeSource, boolean oemPopup) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return refuse(window, "Android API below 31");
             if (root == null || !root.isAttachedToWindow() || root.getWidth() <= 0 || root.getHeight() <= 0) {
                 clear(window);
@@ -146,7 +158,8 @@ final class GboardMiGlassBackend {
             }
             IBinder currentToken = root.getWindowToken();
             if (!rootBounded || !crossWindowBlur || currentToken == null || radius <= 0
-                    || !"com.google.android.inputmethod.latin".equals(root.getContext().getPackageName())) {
+                    || !("com.google.android.inputmethod.latin".equals(root.getContext().getPackageName())
+                    || (oemPopup && "com.miui.phrase".equals(root.getContext().getPackageName())))) {
                 clear(window);
                 return refuse(window, "rootBounded=" + rootBounded
                         + ", crossWindowBlur=" + crossWindowBlur

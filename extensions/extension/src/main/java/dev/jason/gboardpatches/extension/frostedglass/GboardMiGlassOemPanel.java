@@ -45,6 +45,35 @@ final class GboardMiGlassOemPanel {
         return content != null && content.isAttachedToWindow() && content.isShown();
     }
 
+    PopupWindow currentPopup(Window window, String kind) {
+        Class<?> manager = popupManager;
+        if (manager == null || kind == null) return null;
+        try {
+            Object raw = field(manager, null, "sBottomView");
+            if (!(raw instanceof View bar) || bar.getRootView() != window.getDecorView()) return null;
+            Object value = field(manager, null, "clipboard".equals(kind) ? "sClipboardWindow" : "sSwitchWindow");
+            return visiblePopup(value) ? (PopupWindow) value : null;
+        } catch (Throwable ignored) { return null; }
+    }
+
+    /** Retain the existing T14 backing only if the hidden keyboard is replaced by a
+     * measured clipboard on exactly the same screen region, adjacent to the toolbar. */
+    boolean coversClipboard(Window w, View target, GboardMiGlassBackend.Session glass) {
+        if (panel == null || bottom == null || input == null || !glass.isActive()
+                || !glass.owns(panel) || !panel.isShown() || !panel.isAttachedToWindow()
+                || !bottom.isShown() || input.isShown() || target == null
+                || !target.isAttachedToWindow() || !target.isShown()
+                || panel.getWindowToken() != w.getDecorView().getWindowToken()) return false;
+        int[] p = new int[2], b = new int[2], t = new int[2];
+        panel.getLocationOnScreen(p); bottom.getLocationOnScreen(b); target.getLocationOnScreen(t);
+        return panel.getWidth() > 0 && target.getHeight() > 0 && bottom.getHeight() > 0
+                && Math.abs(p[0] - t[0]) <= 2 && Math.abs(p[1] - t[1]) <= 2
+                && Math.abs(panel.getWidth() - target.getWidth()) <= 2
+                && Math.abs(b[0] - p[0]) <= 2 && Math.abs(bottom.getWidth() - panel.getWidth()) <= 2
+                && Math.abs(b[1] + bottom.getHeight() - p[1] - panel.getHeight()) <= 2
+                && Math.abs(t[1] + target.getHeight() - b[1]) <= 2;
+    }
+
     String openPopup(Window window) {
         Class<?> manager = popupManager;
         if (manager == null) return null;

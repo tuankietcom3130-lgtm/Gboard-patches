@@ -509,12 +509,41 @@ public final class GboardFrostedGlassRuntime {
             int customOpacity = state.customOpacity;
             View decor = window.getDecorView();
             String popup = state.oemPanel.openPopup(window);
+            if (!java.util.Objects.equals(popup, state.observedOemPopup)) {
+                state.popupSince = SystemClock.uptimeMillis();
+                state.popupPaint.clear(window);
+            }
             state.observedOemPopup = popup;
             scheduleOemPopupWatch(window, decor, state);
-            if (popup != null) {
-                suspendGlass(window, context, state, "OEM " + popup + " popup");
+            android.widget.PopupWindow popupWindow = state.oemPanel.currentPopup(window, popup);
+            View popupTarget = GboardMiGlassOemPopup.target(popupWindow, popup);
+            if ("clipboard".equals(popup)) {
+                boolean cross = canUseBackgroundBlur(context);
+                if (state.navigationEnabled && state.oemPanel.coversClipboard(window, popupTarget, state.miGlass)
+                        && state.popupPaint.apply(window, popupWindow, popup, popupTarget, true,
+                                radiusPx, state.miGlass.isDark(), "shared-keyboard", cross)) {
+                    state.oemPanel.hideStock();
+                    state.ready = true;
+                    GboardMiGlassStatus.report(context, state.miGlass.decision() + "; " + state.popupPaint.reason);
+                    return;
+                }
+                // Allow the actual popup to finish attaching before removing a valid old backing.
+                if (!GboardMiGlassOemPopup.measured(popupTarget)
+                        && SystemClock.uptimeMillis() - state.popupSince < 350L
+                        && state.miGlass.isActive() && state.oemPanel.pending()) {
+                    state.ready = true;
+                    return;
+                }
+                boolean dark = state.miGlass.isActive() ? state.miGlass.isDark()
+                        : state.lastGlassDark;
+                suspendGlass(window, context, state, "OEM clipboard needs independent bounded surface");
+                if (state.popupPaint.apply(window, popupWindow, popup, popupTarget, false,
+                        radiusPx, dark, "last-keyboard-theme", cross))
+                    GboardMiGlassStatus.report(context, state.popupPaint.reason + "; nav=stock");
+                else GboardMiGlassStatus.report(context, state.popupPaint.reason + "; nav=stock");
                 return;
             }
+            if (popup == null) state.popupPaint.clear(window);
             // Xiaomi clipboard can hide inputArea without hiding the IME Window.
             // Never leave a backing material spanning a now-hidden keyboard.
             View root = resolveKeyboardRoot(decor, state);
@@ -545,6 +574,14 @@ public final class GboardFrostedGlassRuntime {
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
                 scheduleOemPopupWatch(window, decor, state);
                 state.ready = true;
+                if (state.miGlass.isActive()) {
+                    state.lastGlassDark = state.miGlass.isDark();
+                    if ("switch".equals(popup)) {
+                        state.popupPaint.apply(window, popupWindow, popup, popupTarget, false,
+                                radiusPx, state.lastGlassDark, "keyboard-theme", canUseBackgroundBlur(context));
+                        GboardMiGlassStatus.report(context, state.miGlass.decision() + "; " + state.popupPaint.reason);
+                    }
+                } else state.popupPaint.clear(window);
                 return;
             }
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
@@ -592,7 +629,7 @@ public final class GboardFrostedGlassRuntime {
                     return;
                 }
                 String popup = state.oemPanel.openPopup(window);
-                if (!java.util.Objects.equals(popup, state.observedOemPopup))
+                if (popup != null || !java.util.Objects.equals(popup, state.observedOemPopup))
                     decor.postInvalidateOnAnimation();
                 decor.postDelayed(this, OEM_POPUP_CHECK_MS);
             }
@@ -1826,6 +1863,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void clearBlurEffects(Window window, State state) {
+        cleanupStep(() -> state.popupPaint.clear(window));
         cleanupStep(() -> state.oemPanel.clear(window, state.miGlass));
         cleanupStep(() -> state.nativePanel.clear(window, state.miGlass));
         cleanupStep(() -> state.miGlass.clear(window));
@@ -2180,6 +2218,9 @@ public final class GboardFrostedGlassRuntime {
         final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
         final NativeGlassPanel nativePanel = new NativeGlassPanel();
         final GboardMiGlassOemPanel oemPanel = new GboardMiGlassOemPanel();
+        final GboardMiGlassOemPopup popupPaint = new GboardMiGlassOemPopup();
+        boolean lastGlassDark;
+        long popupSince;
         String observedOemPopup;
         String suspendedReason;
         Runnable oemPopupWatch;
