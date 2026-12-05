@@ -254,12 +254,26 @@ final class GboardMiGlassToolbarInset {
         if(root==null||!root.isShown()||!root.isAttachedToWindow()||root.getWidth()<=0)return null;
         float density=root.getResources().getDisplayMetrics().density;
         root.getLocationInWindow(rootLocation);
-        ViewGroup found=findEffectHeader(root,root,density,0,false);
+        // Prefer a header that actually contains the native access-point glyphs.
+        // Expanded translation controls can expose another tagged header above them.
+        ViewGroup found=findEffectHeader(root,root,density,0,false,true);
         if(found!=null)return found;
-        // Exact holder resource name is already used by SecondToolbarRuntime.
-        return findEffectHeader(root,root,density,0,true);
+        found=findEffectHeader(root,root,density,0,true,true);
+        if(found!=null)return found;
+        found=findEffectHeader(root,root,density,0,false,false);
+        if(found!=null)return found;
+        return findEffectHeader(root,root,density,0,true,false);
     }
-    private ViewGroup findEffectHeader(View v,View root,float density,int depth,boolean holder) {
+    private int officialGlyphs(View v,int depth){
+        if(depth>18||!v.isShown())return 0;
+        if(v instanceof ImageView image&&image.getDrawable()!=null
+                &&v.getTag() instanceof String tag&&tag.contains(".icon.for-access-point-icon"))return 1;
+        int n=0;
+        if(v instanceof ViewGroup g)for(int i=0;i<g.getChildCount()&&n<2;i++)
+            n+=officialGlyphs(g.getChildAt(i),depth+1);
+        return n;
+    }
+    private ViewGroup findEffectHeader(View v,View root,float density,int depth,boolean holder,boolean semantic) {
         if(depth>24||!v.isShown()||!v.isAttachedToWindow()
                 ||v.getWindowToken()!=root.getWindowToken())return null;
         if(v instanceof ViewGroup g){
@@ -270,7 +284,7 @@ final class GboardMiGlassToolbarInset {
                     match="keyboard_header_view_holder".equals(v.getResources().getResourceEntryName(v.getId()));
                 }catch(Throwable ignored){}
             }
-            if(match&&g.getChildCount()>0&&v.getHeight()>0
+            if(match&&g.getChildCount()>0&&(!semantic||officialGlyphs(v,0)>=2)&&v.getHeight()>0
                     &&v.getHeight()<=Math.round(192f*density)&&v.getWidth()>0){
                 v.getLocationInWindow(headerLocation);
                 int left=headerLocation[0]-rootLocation[0],top=headerLocation[1]-rootLocation[1];
@@ -280,7 +294,7 @@ final class GboardMiGlassToolbarInset {
                         &&top+v.getHeight()<=root.getHeight())return g;
             }
             for(int i=0;i<g.getChildCount();i++){
-                ViewGroup result=findEffectHeader(g.getChildAt(i),root,density,depth+1,holder);
+                ViewGroup result=findEffectHeader(g.getChildAt(i),root,density,depth+1,holder,semantic);
                 if(result!=null)return result;
             }
         }

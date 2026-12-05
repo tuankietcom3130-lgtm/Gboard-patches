@@ -1466,7 +1466,7 @@ public final class GboardSecondToolbarRuntime {
         return null;
     }
 
-    static Integer extractImageViewTintColor(ImageView imageView) {
+    public static Integer extractImageViewTintColor(ImageView imageView) {
         if (imageView == null) {
             return null;
         }
