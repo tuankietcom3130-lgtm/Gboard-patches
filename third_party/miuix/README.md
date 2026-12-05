@@ -14,3 +14,5 @@ The Android View adapter uses the upstream GlassEdgeStrokes Big/Small light/dark
 T27 additionally assembles the original standalone Vertical EdgeStroke and GlassShadow AGSL from the same revision. Flat/fallback mode follows GlassPanel / GlassIconButton; no fused rim without the refraction pass. The View adapter uses Float/Regular shadows and clips to the known key/button bands.
 
 T28 reuses the unmodified fused GlassEdge on the panel (MiddleLight/Dark) and standalone Small stroke on key/button surfaces. Shadows use the original GlassShadow falloff on the isolated backing beneath content. No change to any AGSL source.
+
+T29 adds a CPU translation of MaterialAgsl.SilhouetteSdf solely for numerically tracing the Android clip outline. Original AGSL programs are unchanged; the View contour adapter is new and approximate to subpixel precision. Bold and Regular rim presets use the exact upstream style parameters; adjustable shadow alpha is a user multiplier of the source's 0.05.

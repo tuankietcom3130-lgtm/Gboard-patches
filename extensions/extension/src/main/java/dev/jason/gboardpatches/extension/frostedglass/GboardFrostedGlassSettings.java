@@ -38,6 +38,27 @@ public final class GboardFrostedGlassSettings {
         return c != null && i >= 0 && i < TOOLBAR_KEYS.length && editor(c)
                 .putInt(TOOLBAR_KEYS[i], Math.max(0, Math.min(toolbarMax(i), n))).commit();
     }
+    public static final String PREF_MIUIX_SMOOTHING = "pref_miuix_glass_smoothing";
+    public static final String PREF_MIUIX_SHADOW = "pref_miuix_glass_shadow";
+    public static final String PREF_MIUIX_BOLD = "pref_miuix_glass_bold";
+    public static int readMiuixOpt(SharedPreferences p,boolean shadow) {
+        int fallback=shadow?150:100;
+        try{
+            Object raw=p==null?null:p.getAll().get(shadow?PREF_MIUIX_SHADOW:PREF_MIUIX_SMOOTHING);
+            int n=raw instanceof Number v?v.intValue():Integer.parseInt(String.valueOf(raw));
+            return Math.max(0,Math.min(shadow?300:100,n));
+        }catch(Throwable ignored){return fallback;}
+    }
+    public static boolean writeMiuixOpt(Context c,boolean shadow,int n){
+        return c!=null&&editor(c).putInt(shadow?PREF_MIUIX_SHADOW:PREF_MIUIX_SMOOTHING,
+                Math.max(0,Math.min(shadow?300:100,n))).commit();
+    }
+    public static boolean readMiuixBold(SharedPreferences p){
+        return p==null||!Boolean.FALSE.equals(p.getAll().get(PREF_MIUIX_BOLD));
+    }
+    public static boolean writeMiuixBold(Context c,boolean bold){
+        return c!=null&&editor(c).putBoolean(PREF_MIUIX_BOLD,bold).commit();
+    }
     public static final String PREF_MIUIX_SHELL = "pref_miuix_glass_shell_strength";
     public static final String PREF_MIUIX_KEYS = "pref_miuix_glass_key_strength";
     public static int readMiuixStrength(SharedPreferences p, boolean keys) {

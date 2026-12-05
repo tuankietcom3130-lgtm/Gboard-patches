@@ -53,7 +53,7 @@ public final class GboardFrostedGlassSettingsFeature
     private final String faqFlickeringTitle;
 
     public GboardFrostedGlassSettingsFeature(Context context) {
-        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / Miuix Glass T28";
+        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / Miuix Glass T29";
         entrySummary = text(context, R.string.gboard_patches_frosted_glass_summary);
         headerBadge = text(context, R.string.gboard_patches_header_badge);
         errorTitle = text(context, R.string.gboard_patches_frosted_glass_error_title);
@@ -158,6 +158,15 @@ public final class GboardFrostedGlassSettingsFeature
                             })));
             addMiuixRow(rows, host, context, preferences, enabled, false);
             addMiuixRow(rows, host, context, preferences, enabled, true);
+            addMiuixOpt(rows,host,context,preferences,enabled,false);
+            addMiuixOpt(rows,host,context,preferences,enabled,true);
+            rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                    text(context,R.string.gboard_patches_miuix_bold_title),
+                    text(context,R.string.gboard_patches_miuix_bold_summary),enabled,
+                    GboardFrostedGlassSettings.readMiuixBold(preferences),value->{
+                        GboardFrostedGlassSettings.writeMiuixBold(context,value);
+                        GboardPatchesSettingsContract.refresh(host);requestRestart(host);
+                    }));
             // Keep the T23 preference indices; display bottom directly after top.
             for (int i : new int[]{0,1,2,4,3}) addToolbarRow(rows, host, context, preferences, enabled, i);
             addContrastTintRow(rows, host, context, preferences, enabled, false);
@@ -212,6 +221,24 @@ public final class GboardFrostedGlassSettingsFeature
         } catch (Throwable failure) {
             Log.w(TAG, "Unable to open the frosted glass FAQ", failure);
         }
+    }
+
+    private void addMiuixOpt(java.util.List<GboardPatchesSettingsContract.Row> rows,
+            GboardPatchesSettingsContract.FeatureHost host,Context context,
+            SharedPreferences prefs,boolean enabled,boolean shadow){
+        String title=text(context,shadow?R.string.gboard_patches_miuix_shadow_title:R.string.gboard_patches_miuix_smoothing_title);
+        String summary=text(context,shadow?R.string.gboard_patches_miuix_shadow_summary:R.string.gboard_patches_miuix_smoothing_summary);
+        int n=GboardFrostedGlassSettings.readMiuixOpt(prefs,shadow),max=shadow?300:100;
+        String range="0–"+max;
+        rows.add(new GboardPatchesSettingsContract.SelectorRow(title,summary,n+"%",enabled,
+                ()->GboardPatchesSettingsContract.showTextInputDialog(host,title,range,Integer.toString(n),value->{
+                    try{
+                        int v=Integer.parseInt(value.trim());
+                        if(v<0||v>max)throw new NumberFormatException();
+                        GboardFrostedGlassSettings.writeMiuixOpt(context,shadow,v);
+                        GboardPatchesSettingsContract.refresh(host);requestRestart(host);
+                    }catch(NumberFormatException bad){GboardPatchesSettingsContract.showMessage(host,range);}
+                })));
     }
 
     private void addMiuixRow(java.util.List<GboardPatchesSettingsContract.Row> rows,

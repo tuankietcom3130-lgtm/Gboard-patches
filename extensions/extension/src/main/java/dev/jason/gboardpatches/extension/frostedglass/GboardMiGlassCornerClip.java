@@ -14,7 +14,12 @@ final class GboardMiGlassCornerClip {
     private View target;
     private ViewOutlineProvider original;
     private boolean originalClip;
-    private CornerOutline owned;
+    private ViewOutlineProvider owned;
+    private float effectiveSmoothing;
+    private int outlineW,outlineH;
+    private float[] configuredDp;
+    private float requestedSmoothing=-1f;
+    float smoothing(){return effectiveSmoothing;}
 
     /** RoundedKeyboard returns TL, TR, BL, BR in dp; Android paths use TL, TR, BR, BL. */
     static float[] pixelRadii(float[] dp, float density, int width, int height) {
@@ -59,7 +64,8 @@ final class GboardMiGlassCornerClip {
         }
     }
 
-    String apply(View view, float[] radiiDp) {
+    String apply(View view,float[] radiiDp){return apply(view,radiiDp,0f);}
+    String apply(View view, float[] radiiDp,float smoothing) {
         if (view == null || radiiDp == null || radiiDp.length != 4) {
             clear();
             return "corners=stock";
@@ -74,25 +80,34 @@ final class GboardMiGlassCornerClip {
             original = view.getOutlineProvider();
             originalClip = view.getClipToOutline();
         }
-        if (owned == null || !Arrays.equals(owned.dp, radiiDp)) {
-            owned = new CornerOutline(radiiDp);
-            view.setOutlineProvider(owned);
-            view.setClipToOutline(true);
-            view.invalidateOutline();
-            view.invalidate();
-        } else if (!view.getClipToOutline()) {
-            view.setClipToOutline(true);
-        }
+        int w=view.getWidth(),h=view.getHeight();
+        if(owned==null||!Arrays.equals(configuredDp,radiiDp)||requestedSmoothing!=smoothing
+                ||outlineW!=w||outlineH!=h){
+            configuredDp=radiiDp.clone();requestedSmoothing=smoothing;outlineW=w;outlineH=h;
+            effectiveSmoothing=0f;
+            ViewOutlineProvider next=new CornerOutline(radiiDp);
+            if(Build.VERSION.SDK_INT>=33&&smoothing>0f&&w>0&&h>0){
+                float[] r=pixelRadii(radiiDp,view.getResources().getDisplayMetrics().density,w,h);
+                RectF area=new RectF(0,0,w,h);
+                if(GboardMiuixContinuousShape.diverges(area,r,smoothing)){
+                    GboardMiuixContinuousShape.Provider candidate=new GboardMiuixContinuousShape.Provider(area,r,smoothing);
+                    if(candidate.supported()){next=candidate;effectiveSmoothing=smoothing;}
+                }else effectiveSmoothing=smoothing; // circles/capsules already coincide
+            }
+            owned=next;
+            view.setOutlineProvider(owned);view.setClipToOutline(true);
+            view.invalidateOutline();view.invalidate();
+        }else if(!view.getClipToOutline())view.setClipToOutline(true);
         return "cornersDp=" + radiiDp[0] + "/" + radiiDp[1] + "/"
-                + radiiDp[2] + "/" + radiiDp[3] + "; clipToOutline=" + view.getClipToOutline();
+                + radiiDp[2] + "/" + radiiDp[3] + "; clipToOutline=" + view.getClipToOutline()+"; miuixSmoothing="+effectiveSmoothing;
     }
 
     void clear() {
         View old = target;
-        CornerOutline provider = owned;
+        ViewOutlineProvider provider = owned;
         ViewOutlineProvider saved = original;
         boolean clip = originalClip;
-        target = null; owned = null; original = null;
+        target = null; owned = null; original = null; configuredDp=null; effectiveSmoothing=0f; requestedSmoothing=-1f;
         if (old != null && provider != null && old.getOutlineProvider() == provider) {
             old.setOutlineProvider(saved);
             old.setClipToOutline(clip);

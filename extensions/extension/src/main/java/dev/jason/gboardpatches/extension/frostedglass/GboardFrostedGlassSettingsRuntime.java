@@ -14,6 +14,9 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    public static int miuixOpt(boolean shadow){return GboardFrostedGlassSettings.readMiuixOpt(prefs(),shadow);}
+    public static boolean miuixBold(){return GboardFrostedGlassSettings.readMiuixBold(prefs());}
+
     public static int miuixStrength(boolean keys) {
         return GboardFrostedGlassSettings.readMiuixStrength(prefs(), keys);
     }

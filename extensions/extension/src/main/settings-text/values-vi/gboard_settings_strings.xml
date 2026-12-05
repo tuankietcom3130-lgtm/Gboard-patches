@@ -1264,4 +1264,10 @@
     <string name="gboard_patches_miuix_glass_shell_summary">Shader viền AGSL gốc của Miuix trên khung kính chung. Android 13 trở lên. 0 để tắt viền.</string>
     <string name="gboard_patches_miuix_glass_key_title">Viền kính Miuix — từng phím</string>
     <string name="gboard_patches_miuix_glass_key_summary">Shader AGSL gốc của Miuix trên nền phím và nút có sẵn. Android 13 trở lên. 0 để tắt viền.</string>
+    <string name="gboard_patches_miuix_smoothing_title">Độ cong liên tục Miuix</string>
+    <string name="gboard_patches_miuix_smoothing_summary">0–100%. Dùng đường cong SDF cho hình dạng được hỗ trợ; phím không tương thích giữ bo góc gốc.</string>
+    <string name="gboard_patches_miuix_shadow_title">Cường độ bóng đổ Miuix</string>
+    <string name="gboard_patches_miuix_shadow_summary">0–300%. 100% là alpha bóng gốc. Chỉ vẽ dưới các phím trên nền kính chung.</string>
+    <string name="gboard_patches_miuix_bold_title">Preset viền Miuix Bold</string>
+    <string name="gboard_patches_miuix_bold_summary">Dùng thông số viền CommonMediumBold sáng/tối gốc thay cho Regular.</string>
 </resources>

@@ -515,6 +515,9 @@ public final class GboardFrostedGlassRuntime {
                 state.miGlass.setRoundedRadii(state.roundedRadiiDp);
                 state.miGlass.setMiuixStrength(GboardFrostedGlassSettingsRuntime.miuixStrength(false));
                 state.miuixKeyStrength = GboardFrostedGlassSettingsRuntime.miuixStrength(true);
+                float miuixSmooth=GboardFrostedGlassSettingsRuntime.miuixOpt(false)/100f;
+                state.miGlass.setMiuixStyle(miuixSmooth,GboardFrostedGlassSettingsRuntime.miuixBold());
+                state.miuixKeys.setStyle(miuixSmooth,GboardFrostedGlassSettingsRuntime.miuixOpt(true));
                 state.lightTint=GboardFrostedGlassSettingsRuntime.contrastTint(false);
                 state.darkTint=GboardFrostedGlassSettingsRuntime.contrastTint(true);
                 state.miGlass.setContrastTints(state.lightTint,state.darkTint);

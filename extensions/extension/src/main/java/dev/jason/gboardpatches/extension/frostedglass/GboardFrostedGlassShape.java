@@ -33,7 +33,8 @@ final class GboardFrostedGlassShape {
         if (view.getWidth() <= 0 || view.getHeight() <= 0) return null;
         ViewOutlineProvider provider = view.getOutlineProvider();
         if (view.getClipToOutline() && provider != null
-                && provider != ViewOutlineProvider.BACKGROUND) {
+                && provider != ViewOutlineProvider.BACKGROUND
+                && !(provider instanceof GboardMiuixContinuousShape.Provider)) {
             Outline outline = new Outline();
             provider.getOutline(view, outline);
             return fromOutline(outline);

@@ -17,6 +17,7 @@ import android.graphics.drawable.shapes.OvalShape;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.RippleDrawable;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import java.util.ArrayList;
 import java.util.List;
 import android.graphics.Paint;
@@ -48,7 +49,8 @@ final class GboardMiuixGlassEdge {
         final RectF area = new RectF();
         private float[] radii;
         private float density;
-        private boolean small, dark;
+        private boolean small, dark,bold;
+        private float smoothing;
         private int strength, surface;
         private Drawable fill;
         void configure(RectF next, float[] r, float d, boolean key, boolean night,
@@ -58,6 +60,9 @@ final class GboardMiuixGlassEdge {
             area.set(next); radii=r.clone(); density=d; small=key; dark=night;
             strength=amount; surface=color; fill=source;
             invalidateSelf();
+        }
+        void style(float smooth,boolean strong){
+            if(smoothing!=smooth||bold!=strong){smoothing=smooth;bold=strong;invalidateSelf();}
         }
         @Override public void draw(Canvas c) {
             if (Build.VERSION.SDK_INT < 33 || !c.isHardwareAccelerated()
@@ -106,7 +111,7 @@ final class GboardMiuixGlassEdge {
             // Source order: TL TR BR BL. Circular shape matches the actual Gboard clip.
             s.setFloatUniform("in_size",w,h);
             s.setFloatUniform("in_radii",e.radii[0],e.radii[2],e.radii[4],e.radii[6]);
-            s.setFloatUniform("in_smoothing",0f);
+            s.setFloatUniform("in_smoothing",e.smoothing);
             s.setFloatUniform("in_halfViewFloor",(float)Math.floor(w*.5f),(float)Math.floor(h*.5f));
             // Original GlassEdgeStrokes.Middle/Small Light/Dark.
             s.setFloatUniform("in_strokeBand",Math.min(.8f*d+.5f,cap),1.2f*d+.5f);
@@ -117,10 +122,13 @@ final class GboardMiuixGlassEdge {
             else light(s,"in_light2","in_light2Color",.7f,.8f,0f,e.dark?.2f:.3f);
             if(fused){
                 // GlassDefaults.style: exact CommonMediumRegularLowLight/Dark parameters.
-                s.setFloatUniform("in_rimEdge",Math.min(Math.max(60f*d/3f,1f),cap),4f,alpha,0f);
+                // Exact upstream CommonMediumBoldLight/Dark or Regular.
+                s.setFloatUniform("in_rimEdge",Math.min(Math.max((e.bold?72f:60f)*d/3f,1f),cap),4f,alpha,0f);
                 s.setFloatUniform("in_lightDir",-.4f,.6f,-.8f,1.4f*(float)Math.PI);
-                s.setFloatUniform("in_lightAmt",e.dark?2.4f:1.4f,e.dark?1.6f:.8f,0f,0f);
-                s.setFloatUniform("in_surface",e.dark?.06f:.9f,e.dark?.06f:.9f,e.dark?.06f:.9f,1f);
+                s.setFloatUniform("in_lightAmt",e.bold?(e.dark?3f:1f):(e.dark?2.4f:1.4f),
+                        e.bold?(e.dark?2f:.6f):(e.dark?1.6f:.8f),0f,0f);
+                float surface=e.bold?(e.dark?.27f:1f):(e.dark?.06f:.9f);
+                s.setFloatUniform("in_surface",surface,surface,surface,1f);
             }
             activePaint.setShader(s);
             int save=c.save();
@@ -141,7 +149,7 @@ final class GboardMiuixGlassEdge {
                 float y=e.toolbar?2f*scale:0f;
                 s.setFloatUniform("in_size",w,h);
                 s.setFloatUniform("in_radii",e.radii[0],e.radii[2],e.radii[4],e.radii[6]);
-                s.setFloatUniform("in_smoothing",0f);
+                s.setFloatUniform("in_smoothing",e.smoothing);
                 s.setFloatUniform("in_shadowOffset",0f,y);
                 s.setFloatUniform("in_shadowShape",reach,.5f);
                 s.setFloatUniform("in_shadowColor",0f,0f,0f,.05f*e.strength/100f);
@@ -185,7 +193,7 @@ final class GboardMiuixGlassEdge {
     static final class Shell {
         private View host;
         private Edge edge;
-        String apply(View view,float[] dp,boolean dark,int strength,boolean isolated) {
+        String apply(View view,float[] dp,boolean dark,int strength,boolean isolated,float smoothing,boolean bold) {
             if (Build.VERSION.SDK_INT<33 || !isolated || strength<=0 || dp==null || dp.length!=4
                     || view.getWidth()<=0 || view.getHeight()<=0) {
                 clear();
@@ -218,7 +226,8 @@ final class GboardMiuixGlassEdge {
                 edge.setBounds(0,0,next.getWidth(),next.getHeight());
                 edge.configure(rect,r,d,false,dark,strength,color(null,dark),null);
             }
-            return "miuixEdge=upstream-fused/"+strength+"%; rimHost="+(next==view?"backing":"parent");
+            edge.style(smoothing,bold);
+            return "miuixEdge=upstream-fused/"+strength+"%; rimHost="+(next==view?"backing":"parent")+"; preset="+(bold?"Bold":"Regular")+"; miuixSmoothing="+smoothing;
         }
         void clear() {
             View v=host; Edge e=edge; host=null; edge=null;
@@ -236,12 +245,13 @@ final class GboardMiuixGlassEdge {
         final float density;
         final boolean toolbar;
         final int strength;
-        ShadowShape(RectF a,float[] r,float d,boolean t,int s){
-            area=new RectF(a);radii=r.clone();density=d;toolbar=t;strength=s;
+        final float smoothing;
+        ShadowShape(RectF a,float[] r,float d,boolean t,int s,float smooth){
+            area=new RectF(a);radii=r.clone();density=d;toolbar=t;strength=s;smoothing=smooth;
         }
         boolean same(ShadowShape x){
             return area.equals(x.area)&&Arrays.equals(radii,x.radii)&&density==x.density
-                    &&toolbar==x.toolbar&&strength==x.strength;
+                    &&toolbar==x.toolbar&&strength==x.strength&&smoothing==x.smoothing;
         }
     }
     private static final class Shadows extends Drawable {
@@ -253,7 +263,7 @@ final class GboardMiuixGlassEdge {
             if(same)return;
             shapes=next;
             occupied.reset();
-            for(ShadowShape x:shapes)occupied.addRoundRect(x.area,x.radii,Path.Direction.CW);
+            for(ShadowShape x:shapes)occupied.addPath(GboardMiuixContinuousShape.path(x.area,x.radii,x.smoothing));
             invalidateSelf();
         }
         @Override public void draw(Canvas c){
@@ -275,9 +285,36 @@ final class GboardMiuixGlassEdge {
 
     static final class Keys {
         private static final int MAX_KEYS=160;
-        private static final class Entry { final Edge edge=new Edge(); int pass; boolean toolbar; }
+        private static final class Entry {
+            final Edge edge=new Edge();int pass;boolean toolbar;
+            ViewOutlineProvider original;
+            boolean originalClip;
+            GboardMiuixContinuousShape.Provider ownedClip;
+            void restoreClip(View v){
+                if(ownedClip!=null&&v.getOutlineProvider()==ownedClip){
+                    v.setOutlineProvider(original);v.setClipToOutline(originalClip);v.invalidateOutline();
+                }
+                ownedClip=null;original=null;
+            }
+            float applyClip(View v,RectF area,float[] r,float smooth,boolean allowed){
+                if(!allowed||smooth<=0f){restoreClip(v);return 0f;}
+                if(!GboardMiuixContinuousShape.diverges(area,r,smooth)){restoreClip(v);return smooth;}
+                if(ownedClip!=null&&v.getOutlineProvider()!=ownedClip){ownedClip=null;original=null;}
+                if(ownedClip==null&&v.getClipToOutline()&&v.getOutlineProvider()!=ViewOutlineProvider.BACKGROUND)return 0f;
+                if(ownedClip!=null&&ownedClip.area.equals(area)&&Arrays.equals(ownedClip.radii,r)
+                        &&ownedClip.smoothing==smooth){if(!v.getClipToOutline())v.setClipToOutline(true);return smooth;}
+                GboardMiuixContinuousShape.Provider next=new GboardMiuixContinuousShape.Provider(area,r,smooth);
+                if(!next.supported()){restoreClip(v);return 0f;}
+                if(ownedClip==null){original=v.getOutlineProvider();originalClip=v.getClipToOutline();}
+                ownedClip=next;v.setOutlineProvider(next);v.setClipToOutline(true);v.invalidateOutline();
+                return smooth;
+            }
+        }
         private final IdentityHashMap<View,Entry> entries=new IdentityHashMap<>();
         private int pass;
+        private float smoothing;
+        private int shadowStrength=150;
+        void setStyle(float smooth,int shadow){smoothing=smooth;shadowStrength=shadow;}
         private View shadowHost;
         private Shadows shadows;
         private Drawable buttonFill;
@@ -421,6 +458,7 @@ final class GboardMiuixGlassEdge {
             e.edge.setBounds(0,0,c.view.getWidth(),c.view.getHeight());
             // Intentional transparent fill; do not suppress the glass edge when alpha is zero.
             e.edge.configure(c.area,radii,density,true,dark,strength,color(null,dark),null);
+            e.restoreClip(c.view);e.edge.style(smoothing,false); // circle has no continuous-mask divergence
             e.pass=pass;e.toolbar=true;
             trailingStatus="trailing=shared-glass/"+c.layer+"/"+fill.getClass().getSimpleName()+"/alpha="+writtenButtonAlpha;
         }
@@ -431,6 +469,7 @@ final class GboardMiuixGlassEdge {
         String updateShadows(View root,View backing){
             // Only the separately owned, first-child shared backing is below all
             // glyphs. Never install a root-level foreground shadow as in T27.
+            if(shadowStrength<=0){clearShadows();return "miuixShadow=off";}
             if(root==null||backing==null||entries.isEmpty()||!backing.isAttachedToWindow()
                     ||backing.getWindowToken()!=root.getWindowToken()
                     ||!(backing.getParent() instanceof ViewGroup parent)||parent.indexOfChild(backing)!=0){
@@ -451,7 +490,7 @@ final class GboardMiuixGlassEdge {
                 v.getLocationInWindow(pos);
                 RectF r=new RectF(edge.area);r.offset(pos[0]-origin[0],pos[1]-origin[1]);
                 if(r.left<0||r.top<0||r.right>backing.getWidth()||r.bottom>backing.getHeight())continue;
-                list.add(new ShadowShape(r,edge.radii,edge.density,e.toolbar,edge.strength));
+                list.add(new ShadowShape(r,edge.radii,edge.density,e.toolbar,shadowStrength,edge.smoothing));
             }
             // Stable order avoids unnecessary shadow invalidations when the map is unchanged.
             list.sort((a,b)->{int y=Float.compare(a.area.top,b.area.top);return y!=0?y:Float.compare(a.area.left,b.area.left);});
@@ -459,7 +498,7 @@ final class GboardMiuixGlassEdge {
             if(shadowHost!=backing){clearShadows();shadowHost=backing;shadows=new Shadows();backing.getOverlay().add(shadows);}
             shadows.setBounds(0,0,backing.getWidth(),backing.getHeight());
             shadows.configure(list);
-            return "miuixShadow=underlay/"+list.size();
+            return "miuixShadow=underlay/"+list.size()+"; shadowStrength="+shadowStrength;
         }
 
         boolean apply(View v,Drawable original,Drawable fill,boolean imageFill,
@@ -527,6 +566,12 @@ final class GboardMiuixGlassEdge {
                     e.edge.setBounds(0,0,v.getWidth(),v.getHeight());
                     e.edge.configure(rect,radii,d,true,dark,strength,surface,fill);
                 }
+                // Stock drawable may retain its circular outer fill. Only change the clip
+                // on independently verified solid key backgrounds, not image or custom-outline keys.
+                boolean safeClip=!imageFill&&!toolbar&&fill instanceof GradientDrawable
+                        &&((GradientDrawable)fill).getShape()==GradientDrawable.RECTANGLE;
+                float effective=e.applyClip(v,rect,radii,smoothing,safeClip);
+                e.edge.style(effective,false);
                 e.pass=pass;e.toolbar=toolbar;return true;
             }catch(Throwable ignored){return false;}
         }
@@ -536,17 +581,18 @@ final class GboardMiuixGlassEdge {
             while(it.hasNext()){
                 Map.Entry<View,Entry> item=it.next();Entry e=item.getValue();
                 if(e.pass!=pass||!item.getKey().isAttachedToWindow()){
-                    try{item.getKey().getOverlay().remove(e.edge);}catch(Throwable ignored){}
+                    try{e.restoreClip(item.getKey());item.getKey().getOverlay().remove(e.edge);}catch(Throwable ignored){}
                     it.remove();
                 }else if(e.toolbar)toolbar++;else keys++;
             }
             if(entries.isEmpty()||(shadowHost!=null&&!shadowHost.isAttachedToWindow()))clearShadows();
-            return "miuixKeys="+keys+"; miuixToolbar="+toolbar+"; "+trailingStatus;
+            int smoothKeys=0;for(Entry e:entries.values())if(e.ownedClip!=null)smoothKeys++;
+            return "miuixKeys="+keys+"; miuixToolbar="+toolbar+"; continuousKeys="+smoothKeys+"; "+trailingStatus;
         }
         void clear(){
             clearShadows();restoreButton();
             for(Map.Entry<View,Entry> item:entries.entrySet())
-                try{item.getKey().getOverlay().remove(item.getValue().edge);}catch(Throwable ignored){}
+                try{item.getValue().restoreClip(item.getKey());item.getKey().getOverlay().remove(item.getValue().edge);}catch(Throwable ignored){}
             entries.clear();
         }
     }

@@ -1,0 +1,5 @@
+# Miuix Glass T29
+- Default-on original CommonMediumBoldLight/Dark rim preset; disable to restore Regular. This uses source edge width 72 versus 60; the source light preset does not necessarily increase brightness (BoldLight has lower light intensities).
+- Miuix smoothing 0–100%, default 100%. CPU SDF contour adapter derives from upstream MaterialAgsl, clips the verified isolated native panel and eligible key fills with API 33+ clip-capable Outline paths. Actual shader and shadow share effective smoothing. Unsupported/custom outlines retain circular geometry. Existing round/capsule shapes need no new clip. Stock rounded key fills may retain minor subpixel differences; no key glyph/drawable replacement.
+- Shadow strength 0–300%, default 150%, independent of rim strength when rim is enabled. At 100%, uses original alpha 0.05 and source Float/Regular reach and falloff. Retain T28 backing underlay and verified toolbar circle removal. No adaptive MiGlass, no foreign window capture.
+- Upstream AGSL source unchanged. Full optical backdrop refraction is not available in the IME; on-device check of Xiaomi path clipping and visual appearance is required.

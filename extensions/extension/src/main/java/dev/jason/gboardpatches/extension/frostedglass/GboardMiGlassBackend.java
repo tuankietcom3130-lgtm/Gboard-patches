@@ -121,6 +121,9 @@ final class GboardMiGlassBackend {
         private String cornerStatus = "corners=stock";
         private final GboardMiuixGlassEdge.Shell miuixShell = new GboardMiuixGlassEdge.Shell();
         private int miuixShellStrength;
+        private float miuixSmoothing;
+        private boolean miuixBold;
+        void setMiuixStyle(float smoothing,boolean bold){miuixSmoothing=smoothing;miuixBold=bold;}
         private String miuixShellStatus = "miuixEdge=off";
         private String miuixKeysStatus = "miuixKeys=off";
         void setMiuixStrength(int value) { miuixShellStrength = Math.max(0, Math.min(100, value)); }
@@ -129,7 +132,7 @@ final class GboardMiGlassBackend {
             try {
                 miuixShellStatus = miuixShell.apply(view, roundedRadiiDp, night, miuixShellStrength,
                         ownedBacking && view.getClass() == View.class && view.getClipToOutline()
-                                && cornerStatus.startsWith("cornersDp="));
+                                && cornerStatus.startsWith("cornersDp="),corners.smoothing(),miuixBold);
             } catch (Throwable failure) {
                 step(miuixShell::clear);
                 miuixShellStatus = "miuixEdge=stock";
@@ -208,8 +211,8 @@ final class GboardMiGlassBackend {
         void setRoundedRadii(float[] radii) {
             roundedRadiiDp = radii == null ? null : radii.clone();
         }
-        private void updateCorners(View view) {
-            try { cornerStatus = corners.apply(view, roundedRadiiDp); }
+        private void updateCorners(View view,boolean ownedBacking) {
+            try { cornerStatus = corners.apply(view, roundedRadiiDp,ownedBacking&&view.getClass()==View.class?miuixSmoothing:0f); }
             catch (Throwable failure) {
                 step(corners::clear);
                 cornerStatus = "corners=stock; " + GboardMiGlassStatus.reason(failure);
@@ -289,7 +292,7 @@ final class GboardMiGlassBackend {
                     release(window);
                     return refuse(window,GboardMiGlassStatus.reason(failure));
                 }
-                updateCorners(root);
+                updateCorners(root,ownedBacking);
                 updateTint(root, night, ownedBacking);
                 updateMiuixEdge(root, night, ownedBacking);
                 report(window);
@@ -370,7 +373,7 @@ final class GboardMiGlassBackend {
                         || getMode(root, "getMiViewBlurMode") != 1 || !passEnabled(root)) {
                     throw new IllegalStateException("native state readback rejected");
                 }
-                updateCorners(root);
+                updateCorners(root,ownedBacking);
                 updateTint(root, night, ownedBacking);
                 updateMiuixEdge(root, night, ownedBacking);
                 root.invalidate();
