@@ -1,31 +1,54 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package dev.jason.gboardpatches.extension.frostedglass;
 
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.Map;
 
 /** Inset the contents of the measured keyboard toolbar, not the glass or the key grid. */
 final class GboardMiGlassToolbarInset {
     private static final String HEADER = ".keyboard-header-area";
     private ViewGroup owned;
-    private boolean relative;
-    private int stockStart,stockEnd,stockTop,stockBottom,writtenStart,writtenEnd,writtenTop,writtenBottom;
-    private ViewGroup iconRow;
-    private final Map<View,int[]> margins=new IdentityHashMap<>();
+    // ABC and symbols may have different, still-attached header instances. Preserve
+    // each one's stock baseline and applied insets until it actually leaves the tree.
+    private final Map<ViewGroup,HeaderState> headers=new IdentityHashMap<>();
+    private HeaderState active;
+    private boolean layoutWritten;
+    private long lastDeferred=-1000L;
+    private long serial;
+    private static final class HeaderState {
+        final boolean relative;
+        final Map<View,MarginState> margins=new IdentityHashMap<>();
+        int stockStart,stockEnd,stockTop,stockBottom,writtenStart,writtenEnd,writtenTop,writtenBottom;
+        long used;
+        HeaderState(View v){
+            relative=v.isPaddingRelative();
+            stockStart=writtenStart=start(v);
+            stockEnd=writtenEnd=end(v);
+            stockTop=writtenTop=v.getPaddingTop();
+            stockBottom=writtenBottom=v.getPaddingBottom();
+        }
+        int start(View v){return relative?v.getPaddingStart():v.getPaddingLeft();}
+        int end(View v){return relative?v.getPaddingEnd():v.getPaddingRight();}
+    }
+    private static final class MarginState {
+        final ViewGroup parent;
+        final int[] values;
+        MarginState(ViewGroup p,int s,int e){parent=p;values=new int[]{s,e,s,e};}
+    }
     private final int[] rootLocation = new int[2];
     private final int[] headerLocation = new int[2];
 
-    private int start(View v) { return relative ? v.getPaddingStart() : v.getPaddingLeft(); }
-    private int end(View v) { return relative ? v.getPaddingEnd() : v.getPaddingRight(); }
-
-    private void write(View v,int start,int end,int top,int bottom) {
-        if(this.start(v)==start&&this.end(v)==end&&v.getPaddingTop()==top&&v.getPaddingBottom()==bottom)return;
-        if(relative)v.setPaddingRelative(start,top,end,bottom);
+    private void write(View v,HeaderState state,int start,int end,int top,int bottom,boolean live) {
+        if(state.start(v)==start&&state.end(v)==end&&v.getPaddingTop()==top&&v.getPaddingBottom()==bottom)return;
+        if(state.relative)v.setPaddingRelative(start,top,end,bottom);
         else v.setPadding(start,top,end,bottom);
+        if(live)layoutWritten=true;
     }
     // Preserve room for the original contents. Both vertical edges have a
     // quarter-height cap; combined extra padding never exceeds one third.
@@ -64,43 +87,53 @@ final class GboardMiGlassToolbarInset {
         }
         return null;
     }
-    private void restoreMargins(){
-        for(Map.Entry<View,int[]> e:margins.entrySet()){
-            View v=e.getKey();int[] a=e.getValue();
-            if(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp){
-                boolean changed=false;
-                if(lp.getMarginStart()==a[2]&&a[0]!=a[2]){lp.setMarginStart(a[0]);changed=true;}
-                if(lp.getMarginEnd()==a[3]&&a[1]!=a[3]){lp.setMarginEnd(a[1]);changed=true;}
-                if(changed)v.setLayoutParams(lp);
+    private void restoreMargin(View v,MarginState saved,boolean live){
+        int[] a=saved.values;
+        if(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp){
+            boolean changed=false;
+            if(lp.getMarginStart()==a[2]&&a[0]!=a[2]){lp.setMarginStart(a[0]);changed=true;}
+            if(lp.getMarginEnd()==a[3]&&a[1]!=a[3]){lp.setMarginEnd(a[1]);changed=true;}
+            if(changed){v.setLayoutParams(lp);if(live)layoutWritten=true;}
+        }
+    }
+    private void restoreMargins(HeaderState state,boolean live){
+        for(Map.Entry<View,MarginState> e:state.margins.entrySet())
+            restoreMargin(e.getKey(),e.getValue(),live&&e.getKey().isShown());
+        state.margins.clear();
+    }
+    private String spacing(ViewGroup header,HeaderState state,int dp,float density){
+        if(dp==0){restoreMargins(state,true);return "0dp";}
+        // A temporarily invisible or unmeasured row is not a release signal.
+        Iterator<Map.Entry<View,MarginState>> it=state.margins.entrySet().iterator();
+        while(it.hasNext()){
+            Map.Entry<View,MarginState> e=it.next();
+            if(e.getKey().getParent()!=e.getValue().parent||!e.getKey().isAttachedToWindow()){
+                restoreMargin(e.getKey(),e.getValue(),false);it.remove();
             }
         }
-        margins.clear();iconRow=null;
-    }
-    private String spacing(ViewGroup header,int dp,float density){
-        if(dp==0){restoreMargins();return "0dp";}
         ViewGroup row=findIconRow(header,Math.round(80*density));
-        if(row==null){restoreMargins();return "stock (no verified icon row)";}
-        if(row!=iconRow){restoreMargins();iconRow=row;}
+        if(row==null)return "held (row transition)";
         java.util.ArrayList<View> list=new java.util.ArrayList<>();
         int width=0;
         for(int i=0;i<row.getChildCount();i++){
             View c=row.getChildAt(i);
             if(c.getVisibility()!=View.VISIBLE)continue;
             ViewGroup.MarginLayoutParams lp=(ViewGroup.MarginLayoutParams)c.getLayoutParams();
-            int[] a=margins.get(c);
-            int s=lp.getMarginStart(),e=lp.getMarginEnd();
-            if(a==null){a=new int[]{s,e,s,e};margins.put(c,a);}
-            else{if(s!=a[2])a[0]=s;if(e!=a[3])a[1]=e;}
+            MarginState saved=state.margins.get(c);
+            int st=lp.getMarginStart(),en=lp.getMarginEnd();
+            if(saved==null){saved=new MarginState(row,st,en);state.margins.put(c,saved);}
+            int[] a=saved.values;
+            if(st!=a[2])a[0]=st;if(en!=a[3])a[1]=en;
             width+=c.getWidth()+a[0]+a[1];list.add(c);
         }
         int free=Math.max(0,row.getWidth()-row.getPaddingLeft()-row.getPaddingRight()-width);
         int gap=Math.min(Math.round(dp*density),free/Math.max(1,list.size()-1));
-        for(int i=0;i<list.size();i++){
-            View c=list.get(i);int[] a=margins.get(c);
+        for(int k=0;k<list.size();k++){
+            View c=list.get(k);int[] a=state.margins.get(c).values;
             ViewGroup.MarginLayoutParams lp=(ViewGroup.MarginLayoutParams)c.getLayoutParams();
-            a[2]=a[0]+(i==0?0:gap/2);a[3]=a[1]+(i==list.size()-1?0:gap-gap/2);
+            a[2]=a[0]+(k==0?0:gap/2);a[3]=a[1]+(k==list.size()-1?0:gap-gap/2);
             if(lp.getMarginStart()!=a[2]||lp.getMarginEnd()!=a[3]){
-                lp.setMarginStart(a[2]);lp.setMarginEnd(a[3]);c.setLayoutParams(lp);
+                lp.setMarginStart(a[2]);lp.setMarginEnd(a[3]);c.setLayoutParams(lp);layoutWritten=true;
             }
         }
         return gap+"px";
@@ -131,47 +164,85 @@ final class GboardMiGlassToolbarInset {
         return null;
     }
 
-    String apply(View root,float[] radiiDp) { return apply(root,radiiDp,new int[]{4,4,4,0,0}); }
-    String apply(View root, float[] radiiDp,int[] dp) {
-        if (root == null || dp == null || dp.length != 5 || radiiDp == null || radiiDp.length != 4
-                || !root.isShown() || !root.isAttachedToWindow() || root.getWidth() <= 0) {
-            clear();
-            return "toolbarInset=stock";
+    private void restoreHeader(ViewGroup header,HeaderState state){
+        restoreMargins(state,false);
+        if(state.relative!=header.isPaddingRelative())return;
+        int st=state.start(header),en=state.end(header),t=header.getPaddingTop(),b=header.getPaddingBottom();
+        write(header,state,st==state.writtenStart?state.stockStart:st,
+                en==state.writtenEnd?state.stockEnd:en,t==state.writtenTop?state.stockTop:t,
+                b==state.writtenBottom?state.stockBottom:b,false);
+    }
+
+    private void pruneHeaders(){
+        Iterator<Map.Entry<ViewGroup,HeaderState>> it=headers.entrySet().iterator();
+        while(it.hasNext()){
+            Map.Entry<ViewGroup,HeaderState> e=it.next();
+            ViewGroup v=e.getKey();
+            if(!v.isAttachedToWindow()||!HEADER.equals(v.getTag())||v.isPaddingRelative()!=e.getValue().relative){
+                restoreHeader(v,e.getValue());it.remove();
+                if(v==owned){owned=null;active=null;}
+            }
         }
-        float density = root.getResources().getDisplayMetrics().density;
+        // Bound retained headers, including hidden alternatives, within one IME session.
+        while(headers.size()>8){
+            ViewGroup oldest=null;long stamp=Long.MAX_VALUE;
+            for(Map.Entry<ViewGroup,HeaderState> e:headers.entrySet()){
+                if(e.getKey()!=owned&&!e.getKey().isShown()&&e.getValue().used<stamp){
+                    oldest=e.getKey();stamp=e.getValue().used;
+                }
+            }
+            if(oldest==null)break;
+            restoreHeader(oldest,headers.remove(oldest));
+        }
+    }
+
+    String apply(View root,float[] radiiDp) {return apply(root,radiiDp,new int[]{4,4,4,0,0});}
+    String apply(View root,float[] radiiDp,int[] dp){
+        if(dp==null||dp.length!=5||radiiDp==null||radiiDp.length!=4){
+            clear();return "toolbarInset=stock";
+        }
+        pruneHeaders();
+        if(root==null||!root.isShown()||!root.isAttachedToWindow()||root.getWidth()<=0)
+            return "toolbarInset=held (root transition)";
+        float density=root.getResources().getDisplayMetrics().density;
         root.getLocationInWindow(rootLocation);
-        ViewGroup header = find(root, root, density);
-        if (header == null) {
-            clear();
-            return "toolbarInset=stock (header not measured)";
+        ViewGroup header=find(root,root,density);
+        if(header==null){
+            // Do not reset padding during a one-frame unmeasured header/layout change.
+            owned=null;active=null;return "toolbarInset=held (header transition)";
         }
-        if (owned != header || relative != header.isPaddingRelative()) {
-            clear();
-            owned = header;
-            relative = header.isPaddingRelative();
-            stockStart = writtenStart = start(header);
-            stockEnd = writtenEnd = end(header);
-            stockTop=writtenTop=header.getPaddingTop();
-            stockBottom=writtenBottom=header.getPaddingBottom();
-        } else {
-            // Gboard may update stock padding when switching toolbar modes. Treat
-            // only externally changed sides as a new baseline, never accumulate.
-            if (start(header) != writtenStart) stockStart = start(header);
-            if (end(header) != writtenEnd) stockEnd = end(header);
-            if(header.getPaddingTop()!=writtenTop)stockTop=header.getPaddingTop();
-            if(header.getPaddingBottom()!=writtenBottom)stockBottom=header.getPaddingBottom();
-        }
+        owned=header;
+        HeaderState h=headers.get(header);
+        if(h==null){h=new HeaderState(header);headers.put(header,h);}
+        active=h;h.used=++serial;
+        if(h.start(header)!=h.writtenStart)h.stockStart=h.start(header);
+        if(h.end(header)!=h.writtenEnd)h.stockEnd=h.end(header);
+        if(header.getPaddingTop()!=h.writtenTop)h.stockTop=header.getPaddingTop();
+        if(header.getPaddingBottom()!=h.writtenBottom)h.stockBottom=header.getPaddingBottom();
         int cap=Math.max(0,header.getWidth()/10);
-        int nextStart=Math.max(stockStart,Math.min(cap,stockStart+Math.round(dp[0]*density)));
-        int nextEnd=Math.max(stockEnd,Math.min(cap,stockEnd+Math.round(dp[1]*density)));
-        int[] vertical=verticalExtras(header.getHeight(),stockTop,stockBottom,
+        int nextStart=Math.max(h.stockStart,Math.min(cap,h.stockStart+Math.round(dp[0]*density)));
+        int nextEnd=Math.max(h.stockEnd,Math.min(cap,h.stockEnd+Math.round(dp[1]*density)));
+        int[] vertical=verticalExtras(header.getHeight(),h.stockTop,h.stockBottom,
                 Math.round(dp[2]*density),Math.round(dp[4]*density));
-        int nextTop=stockTop+vertical[0],nextBottom=stockBottom+vertical[1];
-        writtenStart=nextStart;writtenEnd=nextEnd;writtenTop=nextTop;writtenBottom=nextBottom;
-        write(header,nextStart,nextEnd,nextTop,nextBottom);
-        return "toolbarInset="+(nextStart-stockStart)+"/"+(nextEnd-stockEnd)+"/"+(nextTop-stockTop)
-                +"px; toolbarBottom="+(nextBottom-stockBottom)+"px; iconSpacing="
-                +spacing(header,dp[3],density)+"; header="+header.getClass().getSimpleName();
+        int nextTop=h.stockTop+vertical[0],nextBottom=h.stockBottom+vertical[1];
+        h.writtenStart=nextStart;h.writtenEnd=nextEnd;h.writtenTop=nextTop;h.writtenBottom=nextBottom;
+        write(header,h,nextStart,nextEnd,nextTop,nextBottom,true);
+        String gap=spacing(header,h,dp[3],density);
+        return "toolbarInset="+(nextStart-h.stockStart)+"/"+(nextEnd-h.stockEnd)+"/"+(nextTop-h.stockTop)
+                +"px; toolbarBottom="+(nextBottom-h.stockBottom)+"px; iconSpacing="+gap
+                +"; header="+header.getClass().getSimpleName()+"; toolbarStable="+headers.size();
+    }
+
+    // Padding/margin setters request another measure/layout. Do not present the
+    // old child positions between that request and the next traversal. Limit to
+    // one skipped frame per 96ms, never wait on native blur or an invisible header.
+    boolean deferPendingLayoutFrame(){
+        boolean changed=layoutWritten;layoutWritten=false;
+        if(!changed||owned==null||active==null||!owned.isShown()||!owned.isLayoutRequested())return false;
+        long now=SystemClock.uptimeMillis();
+        if(now-lastDeferred<96L)return false;
+        lastDeferred=now;
+        return true;
     }
 
     ViewGroup currentHeader() { return owned; }
@@ -217,13 +288,8 @@ final class GboardMiGlassToolbarInset {
     }
 
     void clear() {
-        restoreMargins();
-        ViewGroup header = owned;
-        owned = null;
-        if (header == null || relative != header.isPaddingRelative()) return;
-        int s = start(header), e = end(header);
-        int t=header.getPaddingTop(),b=header.getPaddingBottom();
-        write(header,s==writtenStart?stockStart:s,e==writtenEnd?stockEnd:e,
-                t==writtenTop?stockTop:t,b==writtenBottom?stockBottom:b);
+        for(Map.Entry<ViewGroup,HeaderState> e:headers.entrySet())
+            restoreHeader(e.getKey(),e.getValue());
+        headers.clear();owned=null;active=null;layoutWritten=false;lastDeferred=-1000L;
     }
 }

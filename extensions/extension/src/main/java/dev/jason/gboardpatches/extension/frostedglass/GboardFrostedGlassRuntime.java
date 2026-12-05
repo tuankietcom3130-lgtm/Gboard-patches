@@ -427,8 +427,9 @@ public final class GboardFrostedGlassRuntime {
             } catch (Throwable ignored) {
                 cleanupStep(() -> disable(window));
             }
-            // Never delay showing a keyboard while waiting for an OEM compositor.
-            return true;
+            // Only postpone a frame whose toolbar padding actually requested layout.
+            // Never wait for the compositor, or suppress repeated frames indefinitely.
+            return !state.toolbarInset.deferPendingLayoutFrame();
         };
         tree.addOnPreDrawListener(listener);
         state.preDrawTree = tree;

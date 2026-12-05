@@ -1,0 +1,3 @@
+# Miuix Glass T32
+
+Fix toolbar position flicker during ABC / ?123 switches. Retain padding and margins per attached header instead of restoring on transient lookup failure or active-header replacement. Release detached or invalid headers and restore all owned values on session teardown. Defer at most one frame per 96 ms when our own padding or margin mutation has requested a new layout. No waiting for compositor. Keep the existing five padding/spacing controls. No changes to shader, shadow, tint or key geometry. This is a targeted mitigation of a code-level layout instability, not a confirmed device fix.
