@@ -97,13 +97,14 @@ public final class GboardFrostedGlassRuntime {
             synchronized (STATES) {
                 CONFIGURED_EXCLUSIONS.put(window, fullscreen || candidatesOnly);
             }
-            if (!GboardFrostedGlassSettingsRuntime.isEnabled()
+            if ((!GboardFrostedGlassSettingsRuntime.isEnabled()
+                    && !GboardFrostedGlassSettingsRuntime.isMatchBottomColorEnabled())
                     || fullscreen || candidatesOnly) {
                 disable(window);
                 return;
             }
             ensureHiddenApiAccess();
-            if (canUseBackgroundBlur(service)) scheduleApply(window, service);
+            if (GboardFrostedGlassSettingsRuntime.isEnabled() && canUseBackgroundBlur(service)) scheduleApply(window, service);
             else prepareBeforeDraw(window, service);
         } catch (Throwable ignored) {
             // Lifecycle entry points must fail closed and never crash the IME.
@@ -125,14 +126,15 @@ public final class GboardFrostedGlassRuntime {
                 CONFIGURED_EXCLUSIONS.put(window, fullscreen || candidatesOnly);
             }
             GboardMiGlassStatus.report(context, "IME configured; awaiting render");
-            if (!GboardFrostedGlassSettingsRuntime.isEnabled()
+            if ((!GboardFrostedGlassSettingsRuntime.isEnabled()
+                    && !GboardFrostedGlassSettingsRuntime.isMatchBottomColorEnabled())
                     || fullscreen || candidatesOnly || context == null) {
                 GboardMiGlassStatus.report(context, "IME configured: Frosted Glass disabled or excluded");
                 disable(window);
                 return;
             }
             ensureHiddenApiAccess();
-            if (canUseBackgroundBlur(context)) scheduleApply(window, context);
+            if (GboardFrostedGlassSettingsRuntime.isEnabled() && canUseBackgroundBlur(context)) scheduleApply(window, context);
             else prepareBeforeDraw(window, context);
         } catch (Throwable ignored) {
             // Lifecycle entry points must fail closed and never crash the IME.
@@ -153,14 +155,15 @@ public final class GboardFrostedGlassRuntime {
                 return;
             }
             GboardMiGlassStatus.report(service, "IME shown; awaiting render");
-            if (!GboardFrostedGlassSettingsRuntime.isEnabled()
+            if ((!GboardFrostedGlassSettingsRuntime.isEnabled()
+                    && !GboardFrostedGlassSettingsRuntime.isMatchBottomColorEnabled())
                     || isSurfaceExcluded(window, service)) {
                 GboardMiGlassStatus.report(service, "IME shown: Frosted Glass disabled or fullscreen/candidates-only");
                 disable(window);
                 return;
             }
             ensureHiddenApiAccess();
-            if (canUseBackgroundBlur(service)) scheduleApply(window, service);
+            if (GboardFrostedGlassSettingsRuntime.isEnabled() && canUseBackgroundBlur(service)) scheduleApply(window, service);
             else prepareBeforeDraw(window, service);
         } catch (Throwable ignored) {
             // Lifecycle entry points must fail closed and never crash the IME.
@@ -444,6 +447,7 @@ public final class GboardFrostedGlassRuntime {
     private static void scheduleApply(Window window, Context context) {
         try {
             State state = stateFor(window);
+            state.geometryOwned = true;
             window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.WRAP_CONTENT);
@@ -492,7 +496,9 @@ public final class GboardFrostedGlassRuntime {
             // throttled layout refresh invalidate this snapshot; an unavailable setting
             // disables only this session.
             if (!state.settingsLoaded) {
-                if (!GboardFrostedGlassSettingsRuntime.isEnabled()) {
+                state.glassEnabled = GboardFrostedGlassSettingsRuntime.isEnabled();
+                state.matchBottomColor = GboardFrostedGlassSettingsRuntime.isMatchBottomColorEnabled();
+                if (!state.glassEnabled && !state.matchBottomColor) {
                     disable(window);
                     return;
                 }
@@ -508,6 +514,40 @@ public final class GboardFrostedGlassRuntime {
             int radiusPx = state.radiusPx;
             int customOpacity = state.customOpacity;
             View decor = window.getDecorView();
+            if (!state.glassEnabled) {
+                if (!state.colorOnly) {
+                    clearBlurEffects(window, state);
+                    releaseWindowNavigation(window, state);
+                    if (state.geometryOwned) {
+                        restoreKeyboardLayout(state);
+                        window.setLayout(state.originalWidth, state.originalHeight);
+                        window.setGravity(state.originalGravity);
+                        state.geometryOwned = false;
+                    }
+                    state.colorOnly = true;
+                    state.structureDirty = true;
+                }
+                View stockRoot = resolveKeyboardRoot(decor, state);
+                if (stockRoot != null && stockRoot.isShown()) {
+                    ensureTargets(decor, stockRoot, state);
+                    Integer color = solidThemeColor(navigationTheme(stockRoot, state), state);
+                    if (color == null) color = solidThemeColor(stockRoot.getBackground(), state);
+                    if (color == null) color = GboardSeamlessNavBarRuntime.stockThemeColor(window);
+                    boolean matched = KEYBOARD_ROOT_TAG.equals(stockRoot.getTag())
+                            && state.oemPanel.matchColor(window, stockRoot, color);
+                    if (!matched) state.oemPanel.clearColor();
+                    GboardMiGlassStatus.report(context, matched
+                            ? "MiGlass off; OEM bottom=theme-color:#" + Integer.toHexString(color)
+                            : "MiGlass off; OEM bottom=stock (no matching solid docked theme)");
+                }
+                state.ready = true;
+                return;
+            }
+            if (state.colorOnly) {
+                state.oemPanel.clearColor();
+                state.colorOnly = false;
+                state.structureDirty = true;
+            }
             String popup = state.oemPanel.openPopup(window);
             if (!java.util.Objects.equals(popup, state.observedOemPopup)) {
                 state.popupSince = SystemClock.uptimeMillis();
@@ -534,13 +574,10 @@ public final class GboardFrostedGlassRuntime {
                     state.ready = true;
                     return;
                 }
-                boolean dark = state.miGlass.isActive() ? state.miGlass.isDark()
-                        : state.lastGlassDark;
-                suspendGlass(window, context, state, "OEM clipboard needs independent bounded surface");
-                if (state.popupPaint.apply(window, popupWindow, popup, popupTarget, false,
-                        radiusPx, dark, "last-keyboard-theme", cross))
-                    GboardMiGlassStatus.report(context, state.popupPaint.reason + "; nav=stock");
-                else GboardMiGlassStatus.report(context, state.popupPaint.reason + "; nav=stock");
+                String why = state.popupPaint.reason;
+                suspendGlass(window, context, state, "OEM clipboard geometry/alpha mismatch");
+                GboardMiGlassStatus.report(context,
+                        "popup=clipboard-stock; no second blur; " + why);
                 return;
             }
             if (popup == null) state.popupPaint.clear(window);
@@ -1856,13 +1893,16 @@ public final class GboardFrostedGlassRuntime {
         cleanupStep(() -> detachObservers(state));
         clearBlurEffects(window, state);
         cleanupStep(() -> restoreKeyboardLayout(state));
-        cleanupStep(() -> window.setLayout(state.originalWidth, state.originalHeight));
-        cleanupStep(() -> window.setGravity(state.originalGravity));
+        if (state.geometryOwned) {
+            cleanupStep(() -> window.setLayout(state.originalWidth, state.originalHeight));
+            cleanupStep(() -> window.setGravity(state.originalGravity));
+        }
         cleanupStep(() -> GboardSeamlessNavBarRuntime.restore(window));
         Log.i(TAG, "cleared");
     }
 
     private static void clearBlurEffects(Window window, State state) {
+        cleanupStep(() -> state.oemPanel.clearColor());
         cleanupStep(() -> state.popupPaint.clear(window));
         cleanupStep(() -> state.oemPanel.clear(window, state.miGlass));
         cleanupStep(() -> state.nativePanel.clear(window, state.miGlass));
@@ -2233,6 +2273,7 @@ public final class GboardFrostedGlassRuntime {
         final int originalGravity;
         boolean applied;
         boolean settingsLoaded;
+        boolean glassEnabled, matchBottomColor, colorOnly, geometryOwned;
         boolean navigationEnabled = true;
         boolean navigationJoined;
         int radiusPx;

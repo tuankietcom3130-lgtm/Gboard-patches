@@ -1249,4 +1249,6 @@
     <string name="gboard_patches_hide_long_press_accents_presets_title">Bộ ngôn ngữ mẫu</string>
     <string name="gboard_patches_hide_long_press_accents_presets_summary">Điền nhanh danh sách từ một hoặc nhiều ngôn ngữ phổ biến</string>
     <string name="gboard_patches_hide_long_press_accents_presets_apply">Áp dụng</string>
+    <string name="gboard_patches_frosted_glass_match_bottom_color_title">Đồng bộ màu thanh Frequently</string>
+    <string name="gboard_patches_frosted_glass_match_bottom_color_summary">Khi tắt MiGlass, lấy màu nền chủ đề Gboard cho thanh dưới Xiaomi và giữ icon dễ nhìn. Không làm mờ.</string>
 </resources>

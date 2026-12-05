@@ -21,7 +21,7 @@ final class GboardMiGlassOemPopup {
     private static final String SMOOTH = "miuix.smooth.SmoothFrameLayout2";
     private static final int CLIPBOARD_ID = 0x7f0a01a1;
     private static final int SWITCH_ID = 0x7f0a02c6;
-    private final GboardMiGlassBackend.Session glass = new GboardMiGlassBackend.Session(true, false);
+    private View hiddenInputArea;
     private final Map<Drawable,Integer> alphas = new IdentityHashMap<>();
     private View target;
     private PopupWindow owner;
@@ -72,13 +72,37 @@ final class GboardMiGlassOemPopup {
             if (!measured(view) || target(popup, kind) != view
                     || view.getRootView() == ime.getDecorView()
                     || view.getWindowToken() == null
-                    || view.getWindowToken() == ime.getDecorView().getWindowToken()
+                    || view.getWindowToken() == ime.getDecorView().getWindowToken())
+                return fail(ime, "popup not measured in independent window");
+            if (owner != popup || target != view || shared != share) {
+                clear(ime);
+                owner = popup; target = view; shared = share;
+            }
+            if ("switch".equals(kind) && !share) {
+                // Never put a rectangular native material on top of the live keys.
+                // Keep the OEM rounded drawable/outline, with a nearly opaque fill.
+                View inner = view.findViewById(SWITCH_ID);
+                Drawable bg = inner == null ? null : inner.getBackground();
+                if (bg != null) {
+                    android.graphics.Outline outline = new android.graphics.Outline();
+                    bg.getOutline(outline);
+                    if (outline.canClip() && outline.getRadius() > 0f && bg.getAlpha() > 235) {
+                        bg.mutate();
+                        alphas.putIfAbsent(bg, bg.getAlpha());
+                        bg.setAlpha(235);
+                        inner.invalidate();
+                    }
+                }
+                reason = "popup=switch-rounded-stock-tint; no second blur";
+                return true;
+            }
+            if (!share || !"clipboard".equals(kind) || !cross
                     || !GboardFrostedGlassRuntime.isBoundedSurface(view.getHeight(),
-                            view.getResources().getDisplayMetrics().heightPixels)
-                    || !cross) return fail(ime, "popup is not an independent measured bounded window");
+                            view.getResources().getDisplayMetrics().heightPixels))
+                return fail(ime, "clipboard has no validated common backing");
             if (view.getRootView().getLayoutParams() instanceof WindowManager.LayoutParams lp
                     && !PixelFormat.formatHasAlpha(lp.format))
-                return fail(ime, "popup surface format lacks alpha: " + lp.format);
+                return fail(ime, "popup surface format lacks alpha");
             ArrayList<Drawable> backgrounds = new ArrayList<>();
             for (View v = view; v != null; v = v.getParent() instanceof View p ? p : null) {
                 Drawable bg = v.getBackground();
@@ -87,30 +111,31 @@ final class GboardMiGlassOemPopup {
                 if (bg != null && sameBounds(v, view)) backgrounds.add(bg);
                 if (v == view.getRootView()) break;
             }
-            if ("switch".equals(kind)) {
-                View inner = view.findViewById(SWITCH_ID);
-                if (inner == null) return fail(ime, "switch content missing");
-                if (inner.getBackground() != null) backgrounds.add(inner.getBackground());
-            }
             Drawable outer = popup.getBackground();
             if (opaque(outer) && !backgrounds.contains(outer))
                 return fail(ime, "unmatched opaque PopupWindow background");
-            if (owner != popup || target != view || shared != share) {
-                clear(ime);
-                owner = popup; target = view; shared = share;
+            View input = ime.findViewById(android.R.id.inputArea);
+            if (input == null || !input.isAttachedToWindow()
+                    || input.getRootView() != ime.getDecorView()
+                    || input.getVisibility() == View.GONE)
+                return fail(ime, "IME input area unavailable");
+            // Geometry was verified by coversClipboard before this call.
+            // The stock module hides this area only on some branches. Hide the keys
+            // ourselves for the exact replacement region, leaving its layout intact.
+            if (input.getVisibility() == View.VISIBLE) {
+                hiddenInputArea = input;
+                input.setVisibility(View.INVISIBLE);
             }
-            if (!share && !glass.applyPopup(ime, view, radius, cross, dark, source))
-                return fail(ime, glass.decision());
-            // Only after successful backing ownership/material setup, expose it.
-            for (Drawable d : backgrounds) {
-                d.mutate();
-                int alpha = d.getAlpha();
-                if (!alphas.containsKey(d) || alpha != 0) alphas.put(d, alpha);
-                if (alpha != 0) d.setAlpha(0);
+            if (input.isShown()) return fail(ime, "keyboard input area still visible");
+            boolean changed = false;
+            for (Drawable bg : backgrounds) {
+                bg.mutate();
+                int alpha = bg.getAlpha();
+                if (!alphas.containsKey(bg) || alpha != 0) alphas.put(bg, alpha);
+                if (alpha != 0) { bg.setAlpha(0); changed = true; }
             }
-            view.invalidate();
-            reason = share ? "popup=clipboard-shared-transparent"
-                    : "popup=" + kind + "-local-glass; " + glass.decision();
+            if (changed) view.invalidate();
+            reason = "popup=clipboard-shared-transparent; keysHidden=true; no second blur";
             return true;
         } catch (Throwable t) {
             return fail(ime, GboardMiGlassStatus.reason(t));
@@ -127,7 +152,11 @@ final class GboardMiGlassOemPopup {
         for (Map.Entry<Drawable,Integer> e : alphas.entrySet())
             try { e.getKey().setAlpha(e.getValue()); } catch (Throwable ignored) {}
         alphas.clear();
-        glass.clear(ime);
+        View hidden = hiddenInputArea;
+        hiddenInputArea = null;
+        if (hidden != null && hidden.getVisibility() == View.INVISIBLE) {
+            try { hidden.setVisibility(View.VISIBLE); } catch (Throwable ignored) {}
+        }
         if (target != null) target.invalidate();
         target = null; owner = null; shared = false;
     }

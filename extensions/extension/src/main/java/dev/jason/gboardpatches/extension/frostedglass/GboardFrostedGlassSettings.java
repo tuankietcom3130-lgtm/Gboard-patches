@@ -16,6 +16,16 @@ public final class GboardFrostedGlassSettings {
     // Keep the seamless navigation bar preference in the Frosted Glass settings page.
     public static final String PREF_KEY_SEAMLESS_NAV_BAR_ENABLED = "pref_seamless_nav_bar_enabled";
     public static final boolean DEFAULT_SEAMLESS_NAV_BAR_ENABLED = true;
+    public static final String PREF_KEY_MATCH_BOTTOM_COLOR = "pref_miglass_match_oem_bottom_color";
+
+    public static boolean readMatchBottomColorEnabled(SharedPreferences preferences) {
+        Object value = preferences == null ? null : preferences.getAll().get(PREF_KEY_MATCH_BOTTOM_COLOR);
+        return Boolean.TRUE.equals(value) || (value instanceof String text && "true".equalsIgnoreCase(text));
+    }
+
+    public static boolean writeMatchBottomColorEnabled(Context context, boolean enabled) {
+        return context != null && editor(context).putBoolean(PREF_KEY_MATCH_BOTTOM_COLOR, enabled).commit();
+    }
     private static final String PREF_KEY_HEADER_ALPHA = "pref_frosted_glass_header_alpha";
     private static final String PREF_KEY_BODY_ALPHA = "pref_frosted_glass_body_alpha";
     private static final String PREF_KEY_KEYTOP_ALPHA = "pref_frosted_glass_keytop_alpha";

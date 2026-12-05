@@ -56,14 +56,53 @@ final class GboardMiGlassOemPanel {
         } catch (Throwable ignored) { return null; }
     }
 
-    /** Retain the existing T14 backing only if the hidden keyboard is replaced by a
-     * measured clipboard on exactly the same screen region, adjacent to the toolbar. */
+    private final GboardMiGlassOemColor stockColor = new GboardMiGlassOemColor();
+
+    void clearColor() { stockColor.clear(); }
+
+    boolean matchColor(Window w, View root, Integer color) {
+        try {
+            if (color == null || root == null || !root.isShown()) {
+                clearColor();
+                return false;
+            }
+            Class<?> manager = resolveManager(w, root);
+            Object raw = field(manager, null, "sBottomView");
+            if (!(raw instanceof View bar) || bar.getId() != BOTTOM_ID
+                    || !bar.isShown() || !bar.isAttachedToWindow()
+                    || bar.getWindowToken() != root.getWindowToken()
+                    || root.getWidth() != bar.getWidth()
+                    || (Integer) field(View.class, bar, "mMaterialType") != 0) {
+                clearColor();
+                return false;
+            }
+            int[] k = location(root), b = location(bar);
+            if (k[0] != b[0] || k[1] + root.getHeight() > b[1]) {
+                clearColor();
+                return false;
+            }
+            Object left = field(manager, null, "sLeftButton");
+            Object right = field(manager, null, "sRightButton");
+            Object states = field(manager, null, "sBottomIconStates");
+            View l = left instanceof View v && v.getRootView() == root.getRootView() ? v : null;
+            View r = right instanceof View v && v.getRootView() == root.getRootView() ? v : null;
+            return stockColor.apply(bar, color, new View[]{l, r}, states instanceof int[][] a ? a : null);
+        } catch (Throwable failure) {
+            clearColor();
+            return false;
+        }
+    }
+
+    /** Retain T14 only when a docked clipboard replaces the same measured region. */
     boolean coversClipboard(Window w, View target, GboardMiGlassBackend.Session glass) {
         if (panel == null || bottom == null || input == null || !glass.isActive()
                 || !glass.owns(panel) || !panel.isShown() || !panel.isAttachedToWindow()
-                || !bottom.isShown() || input.isShown() || target == null
+                || !bottom.isShown() || target == null
                 || !target.isAttachedToWindow() || !target.isShown()
                 || panel.getWindowToken() != w.getDecorView().getWindowToken()) return false;
+        View area = w.findViewById(android.R.id.inputArea);
+        if (area == null || !descendant(input, area) || descendant(panel, area)
+                || descendant(bottom, area) || area.getWindowToken() != panel.getWindowToken()) return false;
         int[] p = new int[2], b = new int[2], t = new int[2];
         panel.getLocationOnScreen(p); bottom.getLocationOnScreen(b); target.getLocationOnScreen(t);
         return panel.getWidth() > 0 && target.getHeight() > 0 && bottom.getHeight() > 0
@@ -71,7 +110,8 @@ final class GboardMiGlassOemPanel {
                 && Math.abs(panel.getWidth() - target.getWidth()) <= 2
                 && Math.abs(b[0] - p[0]) <= 2 && Math.abs(bottom.getWidth() - panel.getWidth()) <= 2
                 && Math.abs(b[1] + bottom.getHeight() - p[1] - panel.getHeight()) <= 2
-                && Math.abs(t[1] + target.getHeight() - b[1]) <= 2;
+                && t[1] + target.getHeight() <= b[1] + 2
+                && b[1] - t[1] - target.getHeight() <= input.getPaddingBottom() + 2;
     }
 
     String openPopup(Window window) {

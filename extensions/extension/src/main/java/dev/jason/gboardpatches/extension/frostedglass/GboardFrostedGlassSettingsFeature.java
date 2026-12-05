@@ -53,7 +53,7 @@ public final class GboardFrostedGlassSettingsFeature
     private final String faqFlickeringTitle;
 
     public GboardFrostedGlassSettingsFeature(Context context) {
-        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / MiGlass T16";
+        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / MiGlass T17";
         entrySummary = text(context, R.string.gboard_patches_frosted_glass_summary);
         headerBadge = text(context, R.string.gboard_patches_header_badge);
         errorTitle = text(context, R.string.gboard_patches_frosted_glass_error_title);
@@ -132,6 +132,15 @@ public final class GboardFrostedGlassSettingsFeature
                         if (!GboardFrostedGlassSettings.writeEnabled(context, value)) {
                             Log.w(TAG, "Failed to persist frosted glass state");
                         }
+                        GboardPatchesSettingsContract.refresh(host);
+                        requestRestart(host);
+                    }));
+            rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                    text(context, R.string.gboard_patches_frosted_glass_match_bottom_color_title),
+                    text(context, R.string.gboard_patches_frosted_glass_match_bottom_color_summary),
+                    true, GboardFrostedGlassSettings.readMatchBottomColorEnabled(preferences), value -> {
+                        if (!GboardFrostedGlassSettings.writeMatchBottomColorEnabled(context, value))
+                            Log.w(TAG, "Failed to persist OEM bottom theme color");
                         GboardPatchesSettingsContract.refresh(host);
                         requestRestart(host);
                     }));

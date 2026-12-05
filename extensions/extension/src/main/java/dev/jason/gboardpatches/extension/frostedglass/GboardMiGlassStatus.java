@@ -18,9 +18,9 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 /** Local-only diagnostic for the render backend, not keyboard input or editor data. */
 final class GboardMiGlassStatus {
-    static final String TAG = "GboardMiGlass16";
-    static final String BUILD = "MiGlass Test 16";
-    private static final String FILE = "miglass-test16-status.txt";
+    static final String TAG = "GboardMiGlass17";
+    static final String BUILD = "MiGlass Test 17";
+    private static final String FILE = "miglass-test17-status.txt";
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor();
     private static String last;
 

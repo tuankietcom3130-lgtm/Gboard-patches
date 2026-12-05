@@ -14,6 +14,12 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    public static boolean isMatchBottomColorEnabled() {
+        try {
+            return GboardFrostedGlassSettings.readMatchBottomColorEnabled(prefs());
+        } catch (Throwable ignored) { return false; }
+    }
+
     public static boolean isEnabled() {
         try {
             return GboardFrostedGlassSettings.readEnabled(prefs());
