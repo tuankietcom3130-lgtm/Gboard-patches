@@ -16,6 +16,8 @@ public final class GboardFrostedGlassSettingsRuntime {
 
     public static boolean isMiuixKeyRimEnabled(){return GboardFrostedGlassSettings.readMiuixKeyRim(prefs());}
 
+    public static boolean isMiuixReadabilityEnabled(){return GboardFrostedGlassSettings.readMiuixReadability(prefs());}
+
     public static int toolbarDp(int i) { return GboardFrostedGlassSettings.toolbarDp(prefs(), i); }
     public static String adaptiveMode() { return GboardFrostedGlassSettings.adaptiveMode(prefs()); }
     public static boolean adaptiveSync() { return GboardFrostedGlassSettings.adaptiveSync(prefs()); }

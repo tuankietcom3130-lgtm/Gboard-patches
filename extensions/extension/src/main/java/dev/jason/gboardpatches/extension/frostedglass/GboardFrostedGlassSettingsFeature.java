@@ -53,7 +53,7 @@ public final class GboardFrostedGlassSettingsFeature
     private final String faqFlickeringTitle;
 
     public GboardFrostedGlassSettingsFeature(Context context) {
-        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / Miuix Glass T1";
+        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / Miuix Glass T2";
         entrySummary = text(context, R.string.gboard_patches_frosted_glass_summary);
         headerBadge = text(context, R.string.gboard_patches_header_badge);
         errorTitle = text(context, R.string.gboard_patches_frosted_glass_error_title);
@@ -161,6 +161,13 @@ public final class GboardFrostedGlassSettingsFeature
                     text(context,R.string.gboard_patches_miuix_key_rim_summary),
                     enabled&&Build.VERSION.SDK_INT>=33,GboardFrostedGlassSettings.readMiuixKeyRim(preferences),value->{
                         GboardFrostedGlassSettings.writeMiuixKeyRim(context,value);
+                        GboardPatchesSettingsContract.refresh(host);requestRestart(host);
+                    }));
+            rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                    text(context,R.string.gboard_patches_miuix_readability_title),
+                    text(context,R.string.gboard_patches_miuix_readability_summary),
+                    enabled,GboardFrostedGlassSettings.readMiuixReadability(preferences),value->{
+                        GboardFrostedGlassSettings.writeMiuixReadability(context,value);
                         GboardPatchesSettingsContract.refresh(host);requestRestart(host);
                     }));
             // Keep the T23 preference indices; display bottom directly after top.

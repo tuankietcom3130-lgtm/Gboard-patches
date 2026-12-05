@@ -518,6 +518,7 @@ public final class GboardFrostedGlassRuntime {
                 state.lightTint=GboardFrostedGlassSettingsRuntime.contrastTint(false);
                 state.darkTint=GboardFrostedGlassSettingsRuntime.contrastTint(true);
                 state.miGlass.setContrastTints(state.lightTint,state.darkTint);
+                state.miGlass.setReadability(GboardFrostedGlassSettingsRuntime.isMiuixReadabilityEnabled());
                 for(int i=0;i<state.toolbarDp.length;i++)state.toolbarDp[i]=GboardFrostedGlassSettingsRuntime.toolbarDp(i);
                 state.settingsLoaded = true;
                 state.settingsLoadedAt = SystemClock.uptimeMillis();

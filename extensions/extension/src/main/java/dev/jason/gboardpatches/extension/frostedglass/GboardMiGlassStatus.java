@@ -18,9 +18,9 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 /** Local-only diagnostic for the render backend, not keyboard input or editor data. */
 final class GboardMiGlassStatus {
-    static final String TAG = "GboardMiuixGlass1";
-    static final String BUILD = "Miuix Glass Test 1";
-    private static final String FILE = "miuix-glass-test1-status.txt";
+    static final String TAG = "GboardMiuixGlass2";
+    static final String BUILD = "Miuix Glass Test 2";
+    private static final String FILE = "miuix-glass-test2-status.txt";
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor();
     private static String last;
 
@@ -82,7 +82,7 @@ final class GboardMiGlassStatus {
             WindowManager manager=context.getSystemService(WindowManager.class);
             boolean cross=manager!=null&&manager.isCrossWindowBlurEnabled();
             return context.getPackageName()+"\nCross-window blur="+cross
-                    +"\nMiuix AGSL rim="+(Build.VERSION.SDK_INT>=33?"supported":"requires Android 13")
+                    +"\nMiuix fused edge AGSL="+(Build.VERSION.SDK_INT>=33?"supported":"requires Android 13")
                     +"\nNo native MiGlass; no framebuffer sampling";
         }catch(Throwable t){return "Blur probe unavailable: "+reason(t);}
     }

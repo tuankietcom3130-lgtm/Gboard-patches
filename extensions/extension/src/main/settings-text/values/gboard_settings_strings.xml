@@ -1256,7 +1256,7 @@
     <string name="gboard_patches_frosted_glass_match_bottom_color_summary">When MiGlass is off, use the solid keyboard background color for the Xiaomi bottom bar and keep its icons readable. No blur.</string>
     <string name="gboard_patches_miglass_light_tint_title">Light glass tint strength</string>
     <string name="gboard_patches_miglass_dark_tint_title">Dark glass tint strength</string>
-    <string name="gboard_patches_miglass_contrast_tint_summary">Neutral glass tint strength; 100 corresponds to at most 35% overlay opacity. Actual cross-window blur is kept.</string>
+    <string name="gboard_patches_miglass_contrast_tint_summary">Glass tint strength. With contrast protection: 55–80% light, 60–80% dark; off: 0–35%.</string>
     <string name="gboard_patches_miglass_toolbar_start">Toolbar start padding</string>
     <string name="gboard_patches_miglass_toolbar_end">Toolbar end padding</string>
     <string name="gboard_patches_miglass_toolbar_top">Toolbar outer top space</string>
@@ -1272,4 +1272,6 @@
     <string name="gboard_patches_miglass_toolbar_bottom">Toolbar outer bottom space</string>
     <string name="gboard_patches_miuix_key_rim_title">Glass rim on keycaps</string>
     <string name="gboard_patches_miuix_key_rim_summary">Apply the Miuix optical rim to existing visible keycaps; keep the native glyphs, hit targets, and fills.</string>
+    <string name="gboard_patches_miuix_readability_title">Protect glyph contrast</string>
+    <string name="gboard_patches_miuix_readability_summary">Keep at least 55% light or 60% dark neutral tint for the existing keyboard glyph palette. Does not sample other apps. Off restores T1 transparency.</string>
 </resources>

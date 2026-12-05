@@ -14,12 +14,13 @@ final class GboardMiGlassToolbarInset {
     private ViewGroup owned;
     private boolean relative;
     private int stockStart,stockEnd,writtenStart,writtenEnd;
-    private View verticalSlot,verticalRoot,verticalHeader;
+    private View verticalSlot,verticalRoot,verticalBody;
     private int stockMarginTop,stockMarginBottom,writtenMarginTop,writtenMarginBottom;
-    private int beforeRoot,beforeHeader,beforeBody,expectedGrowth,requestedTop,requestedBottom;
-    private View verticalBody;
+    private int beforeRoot,beforeSlot,beforeBody,expectedGrowth,requestedTop,requestedBottom;
+    private int stableSlotHeight,stableWidth;
+    private boolean verifyPending;
     private View rejectedRoot;
-    private int rejectedTop,rejectedBottom;
+    private int rejectedWidth,rejectedTop,rejectedBottom;
     private String verticalStatus="stock";
     private ViewGroup iconRow;
     private final Map<View,int[]> margins=new IdentityHashMap<>();
@@ -43,7 +44,7 @@ final class GboardMiGlassToolbarInset {
         return null;
     }
     private void clearVertical(){
-        View v=verticalSlot;verticalSlot=null;verticalRoot=null;verticalHeader=null;verticalBody=null;
+        View v=verticalSlot;verticalSlot=null;verticalRoot=null;verticalBody=null;verifyPending=false;
         if(v!=null&&v.getLayoutParams() instanceof LinearLayout.LayoutParams p){
             boolean change=false;
             if(p.topMargin==writtenMarginTop&&p.topMargin!=stockMarginTop){p.topMargin=stockMarginTop;change=true;}
@@ -62,38 +63,20 @@ final class GboardMiGlassToolbarInset {
         }
         return out.toString();
     }
-    private String expandVertical(View root,ViewGroup header,int top,int bottom){
-        if(top==0&&bottom==0){clearVertical();rejectedRoot=null;return "0/0px";}
-        if(rejectedRoot==root&&rejectedTop==top&&rejectedBottom==bottom)return "stock (growth verification failed)";
-        if(verticalSlot!=null&&(verticalRoot!=root||verticalHeader!=header
-                ||requestedTop!=top||requestedBottom!=bottom))clearVertical();
-        if(verticalSlot!=null){
-            if(!(verticalSlot.getLayoutParams() instanceof LinearLayout.LayoutParams p)
-                    ||p.topMargin!=writtenMarginTop||p.bottomMargin!=writtenMarginBottom){
-                clearVertical();return "stock (outer margins changed by Gboard)";
-            }
-            if(verticalSlot.isLayoutRequested()||root.isLayoutRequested())return "pending "+top+"/"+bottom+"px";
-            if(Math.abs(root.getHeight()-beforeRoot-expectedGrowth)>2
-                    ||header.getHeight()<beforeHeader-1
-                    ||verticalBody==null||verticalBody.getHeight()<beforeBody-1){
-                rejectedRoot=root;rejectedTop=top;rejectedBottom=bottom;clearVertical();
-                return "stock (growth verification failed)";
-            }
-            return "expanded "+top+"/"+bottom+"px";
-        }
-        View body=findBody(root);
-        if(body==null)return "stock (body not identified)";
+    private boolean contains(View v,View ancestor){
+        for(View x=v;x!=null;x=x.getParent() instanceof View p?p:null)if(x==ancestor)return true;
+        return false;
+    }
+    private View findSlot(View root,View header,View body){
         View slot=header;
         while(slot!=root&&slot.getParent() instanceof ViewGroup parent){
             if(parent instanceof LinearLayout stack&&stack.getOrientation()==LinearLayout.VERTICAL
                     &&slot.getLayoutParams() instanceof LinearLayout.LayoutParams p&&p.weight==0f
                     &&p.height!=ViewGroup.LayoutParams.MATCH_PARENT){
-                // Require a separate body in this same vertical stack, and no weighted
-                // child that could lose height instead of the keyboard gaining height.
                 boolean separate=false,weights=false;
                 for(int i=0;i<stack.getChildCount();i++){
                     View child=stack.getChildAt(i);
-                    if(child!=slot&&findBody(child)==body)separate=true;
+                    if(child!=slot&&contains(body,child))separate=true;
                     if(child.getLayoutParams() instanceof LinearLayout.LayoutParams lp&&lp.weight!=0f)weights=true;
                 }
                 boolean wrap=true;View a=stack;
@@ -104,22 +87,82 @@ final class GboardMiGlassToolbarInset {
                     if(!(a.getParent() instanceof View next)){wrap=false;break;}
                     a=next;
                 }
-                if(separate&&!weights&&wrap){
-                    verticalSlot=slot;verticalRoot=root;verticalHeader=header;verticalBody=body;
-                    stockMarginTop=p.topMargin;stockMarginBottom=p.bottomMargin;
-                    beforeRoot=root.getHeight();beforeHeader=header.getHeight();beforeBody=body.getHeight();
-                    requestedTop=top;requestedBottom=bottom;expectedGrowth=top+bottom;
-                    writtenMarginTop=stockMarginTop+top;writtenMarginBottom=stockMarginBottom+bottom;
-                    p.topMargin=writtenMarginTop;p.bottomMargin=writtenMarginBottom;slot.setLayoutParams(p);
-                    return "pending "+top+"/"+bottom+"px";
-                }
+                if(separate&&!weights&&wrap)return slot;
             }
-            // Only ascend through a wrapper with the same measured header bounds.
             if(parent==root||parent.getWidth()!=header.getWidth()
                     ||Math.abs(parent.getHeight()-header.getHeight())>2)break;
             slot=parent;
         }
-        return "stock (no verified wrap-content header stack: "+chain(header,root)+")";
+        return null;
+    }
+    private String reject(View root,int top,int bottom,String reason){
+        rejectedRoot=root;rejectedWidth=root.getWidth();rejectedTop=top;rejectedBottom=bottom;
+        clearVertical();return "stock ("+reason+")";
+    }
+    private String expandVertical(View root,ViewGroup header,int top,int bottom){
+        if(top==0&&bottom==0){clearVertical();rejectedRoot=null;stableSlotHeight=0;return "0/0px";}
+        if(rejectedRoot==root&&rejectedWidth==root.getWidth()&&rejectedTop==top&&rejectedBottom==bottom)
+            return "stock (outer layout rejected for this configuration)";
+        if(verticalRoot!=null&&(verticalRoot!=root||stableWidth!=root.getWidth())){
+            clearVertical();stableSlotHeight=0;
+        }
+        // Never restore and reapply while the suggestion/toolbar hierarchy is in flux.
+        if(root.isLayoutRequested()||header.isLayoutRequested())return "pending-layout";
+        View body=findBody(root);
+        if(body==null||body.getHeight()<=0||body.isLayoutRequested())return "pending-body";
+        View slot=verticalSlot!=null&&contains(header,verticalSlot)&&contains(verticalSlot,root)
+                ?verticalSlot:findSlot(root,header,body);
+        if(slot==null)return reject(root,top,bottom,"no verified wrap-content header stack: "+chain(header,root));
+        if(verticalSlot!=null&&verticalSlot!=slot){
+            // A different mode may replace the entire header. Its previous holder
+            // must be gone before moving ownership, otherwise margins could double.
+            if(verticalSlot.isShown()&&contains(verticalSlot,root))
+                return reject(root,top,bottom,"multiple active header holders");
+            clearVertical();
+            if(root.isLayoutRequested())return "pending-holder";
+        }
+        if(!(slot.getLayoutParams() instanceof LinearLayout.LayoutParams p)||slot.getHeight()<=0)
+            return "pending-holder";
+        if(verticalSlot!=null){
+            if(p.topMargin!=writtenMarginTop||p.bottomMargin!=writtenMarginBottom)
+                return reject(root,top,bottom,"outer margins changed by Gboard");
+            if(slot.isLayoutRequested())return "pending-layout";
+            if(verifyPending){
+                // Verify only the layout requested by our own margin write, and
+                // only when the same content dimensions still identify that layout.
+                // Do not compare every subsequent candidate update against an old root.
+                boolean sameContent=verticalBody==body&&slot.getHeight()==beforeSlot
+                        &&body.getHeight()==beforeBody;
+                if(sameContent&&Math.abs(root.getHeight()-beforeRoot-expectedGrowth)>2)
+                    return reject(root,top,bottom,"growth verification failed");
+                if(verticalBody==body&&body.getHeight()<beforeBody-2)
+                    return reject(root,top,bottom,"key body was compressed");
+                verifyPending=false;
+            }
+        }else{
+            verticalSlot=slot;verticalRoot=root;verticalBody=body;stableWidth=root.getWidth();
+            stockMarginTop=writtenMarginTop=p.topMargin;stockMarginBottom=writtenMarginBottom=p.bottomMargin;
+        }
+        float density=root.getResources().getDisplayMetrics().density;
+        int h=slot.getHeight();
+        int band=Math.round(16f*density);
+        // Keep the outer height equal to the largest normal header seen in this
+        // configuration, using only extra bottom margin; do not force child height.
+        // A much taller expanded menu is a different layout, not a new baseline.
+        if(stableSlotHeight==0||Math.abs(h-stableSlotHeight)>band)stableSlotHeight=h;
+        else stableSlotHeight=Math.max(stableSlotHeight,h);
+        int reserve=Math.max(0,Math.min(band,stableSlotHeight-h));
+        int nextTop=stockMarginTop+top,nextBottom=stockMarginBottom+bottom+reserve;
+        requestedTop=top;requestedBottom=bottom;
+        if(p.topMargin!=nextTop||p.bottomMargin!=nextBottom){
+            beforeRoot=root.getHeight();beforeSlot=h;beforeBody=body.getHeight();verticalBody=body;
+            expectedGrowth=(nextTop-p.topMargin)+(nextBottom-p.bottomMargin);
+            writtenMarginTop=nextTop;writtenMarginBottom=nextBottom;
+            verifyPending=true;
+            p.topMargin=nextTop;p.bottomMargin=nextBottom;slot.setLayoutParams(p);
+            return "pending "+top+"/"+bottom+"px";
+        }
+        return "stable "+top+"/"+bottom+"px; headerReserve="+reserve+"px";
     }
     private boolean iconOnly(View v,int max){
         if(v.getVisibility()!=View.VISIBLE||v.getWidth()<=0||v.getWidth()>max
@@ -223,11 +266,14 @@ final class GboardMiGlassToolbarInset {
         root.getLocationInWindow(rootLocation);
         ViewGroup header = find(root, root, density);
         if (header == null) {
+            // Header replacement is transient; keep the existing outer slot until
+            // a measured replacement is available. Never bounce the margins to zero.
+            if(verticalRoot==root)return "toolbarOuter=pending-header";
             clear();
             return "toolbarInset=stock (header not measured)";
         }
         if (owned != header || relative != header.isPaddingRelative()) {
-            clear();
+            clearHorizontal();
             owned = header;
             relative = header.isPaddingRelative();
             stockStart = writtenStart = start(header);
@@ -250,8 +296,10 @@ final class GboardMiGlassToolbarInset {
     }
 
     void clear() {
+        clearHorizontal();clearVertical();stableSlotHeight=0;stableWidth=0;
+    }
+    private void clearHorizontal() {
         restoreMargins();
-        clearVertical();
         ViewGroup header = owned;
         owned = null;
         if (header == null || relative != header.isPaddingRelative()) return;

@@ -28,7 +28,7 @@ final class GboardMiGlassBackend {
         private GboardFrostedGlassLayerDrawable combined;
         private GradientDrawable tint;
         private GboardFrostedGlassShape shape;
-        private boolean dark,active,owned,newBlur;
+        private boolean dark,active,owned,newBlur,readability=true;
         private int radius,lightTint=40,darkTint=60;
         private float[] radiiDp;
         private Consumer<Throwable> failureListener;
@@ -40,6 +40,7 @@ final class GboardMiGlassBackend {
         void setFailureListener(Consumer<Throwable> callback){failureListener=callback;}
         void setRoundedRadii(float[] dp){radiiDp=dp==null?null:dp.clone();}
         void setContrastTints(int light,int dark){lightTint=light;darkTint=dark;}
+        void setReadability(boolean value){readability=value;}
         void setToolbarStatus(String status){toolbar=status;}
         void setScope(String value){scope=value;}
         boolean isActive(){return active;}
@@ -107,14 +108,19 @@ final class GboardMiGlassBackend {
                 dark=night;
                 if(backing)corners.apply(v,radiiDp);else corners.clear();
                 int percent=Math.max(0,Math.min(100,night?darkTint:lightTint));
-                int alpha=Math.round(percent*255f*.35f/100f);
+                // No foreign-window luma exists in this process. Keep the original
+                // Gboard glyph palette readable by bounding the neutral glass veil.
+                // The guard can be disabled to recover T1's maximum 35% opacity.
+                int effective=readability?Math.max(night?60:55,Math.round(percent*.80f)):
+                        Math.round(percent*.35f);
+                int alpha=Math.round(effective*255f/100f);
                 int color=(alpha<<24)|(night?0x161616:0xffffff);
                 if(tint.getColor()==null||tint.getColor().getDefaultColor()!=color)tint.setColor(color);
-                rim.begin();rim.put(v,next,night,false);rim.finish();
+                rim.begin();String rimHost=rim.putPanel(v,next,night);rim.finish();
                 decision="MiuixGlass ordinary-blur accepted; palette="+(night?"dark":"light")
-                        +"; themeSource="+source+"; rim=miuix-agsl; material=neutral-tint"
+                        +"; themeSource="+source+"; rim=MiuixGlassEdge; panelRim="+rimHost+"; material=neutral-tint"
                         +"; radius="+px+"; host="+v.getWidth()+"x"+v.getHeight()
-                        +"; shared="+backing+"; tintAlpha="+alpha+"; windowBlur=false";
+                        +"; shared="+backing+"; tintAlpha="+alpha+"; readability="+readability+"; windowBlur=false";
                 report(w);return true;
             }catch(Throwable t){clear(w);return refuse(w,GboardMiGlassStatus.reason(t));}
         }

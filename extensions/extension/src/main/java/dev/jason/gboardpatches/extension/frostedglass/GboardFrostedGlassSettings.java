@@ -26,6 +26,14 @@ public final class GboardFrostedGlassSettings {
     };
     private static final int[] TOOLBAR_DEFAULTS = {4, 4, 4, 0, 0};
     public static final String PREF_MIUIX_KEY_RIM = "pref_miuix_key_rim";
+    public static final String PREF_MIUIX_READABILITY = "pref_miuix_readability";
+    public static boolean readMiuixReadability(SharedPreferences p){
+        Object v=p==null?null:p.getAll().get(PREF_MIUIX_READABILITY);
+        return v==null||Boolean.TRUE.equals(v)||"true".equalsIgnoreCase(String.valueOf(v));
+    }
+    public static boolean writeMiuixReadability(Context c,boolean value){
+        return c!=null&&editor(c).putBoolean(PREF_MIUIX_READABILITY,value).commit();
+    }
     public static boolean readMiuixKeyRim(SharedPreferences p){
         Object v=p==null?null:p.getAll().get(PREF_MIUIX_KEY_RIM);
         return v==null||Boolean.TRUE.equals(v)||"true".equalsIgnoreCase(String.valueOf(v));

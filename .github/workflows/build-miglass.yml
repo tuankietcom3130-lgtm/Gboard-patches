@@ -1,4 +1,4 @@
-name: Build Gboard Miuix Glass Test 1
+name: Build Gboard Miuix Glass Test 2
 on:
   push:
     branches: [miuix-glass-test1]
@@ -26,26 +26,26 @@ jobs:
         if: failure()
         run: |
           find extensions/extension/build -type f -name 'lint-results-debug.txt' -print -exec cat {} \; 2>/dev/null || true
-      - name: Verify Miuix Glass T1 runtime in primary bundle
+      - name: Verify Miuix Glass T2 runtime in primary bundle
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          p = Path("patches/build/libs/patches-4.7.23-miuix.1.mpp")
+          p = Path("patches/build/libs/patches-4.7.24-miuix.2.mpp")
           assert p.is_file(), p
           with zipfile.ZipFile(p) as z:
               dex = z.read("extensions/gboard-patches.rve")
-              for marker in (b"GboardMiuixGlass1", b"Miuix Glass T1", b"GboardMiuixGlassShaders", b"GboardMiuixGlassPaint", b"silhouetteSdf", b"rimLighten", b"edgeStrokeLights", b"pref_miuix_key_rim", b"ordinary-blur accepted", b"nav=OEM-single-panel", b"toolbarOuter=", b"pref_miglass_toolbar_bottom_dp", b"pref_miglass_toolbar_spacing_dp", b"pref_miglass_match_oem_bottom_color"):
+              for marker in (b"GboardMiuixGlass2", b"Miuix Glass T2", b"GboardMiuixGlassShaders", b"GboardMiuixGlassPaint", b"silhouetteSdf", b"rimLighten", b"edgeStrokeLights", b"pref_miuix_key_rim", b"pref_miuix_readability", b"rim=MiuixGlassEdge", b"panelRim=", b"headerReserve=", b"ordinary-blur accepted", b"nav=OEM-single-panel", b"toolbarOuter=", b"pref_miglass_toolbar_bottom_dp", b"pref_miglass_toolbar_spacing_dp", b"pref_miglass_match_oem_bottom_color"):
                   assert marker in dex, marker
               for forbidden in (b"setMiGlassBlurRadius", b"setMiViewMaterialType", b"GboardMiGlassAdaptive", b"READ_FRAME_BUFFER"):
                   assert forbidden not in dex, forbidden
-          print("Verified Miuix Glass Test 1 extension markers:", p)
+          print("Verified Miuix Glass Test 2 extension markers:", p)
           PY
       - name: Upload patch bundle
         uses: actions/upload-artifact@v4
         with:
-          name: Gboard-MiuixGlass-Test1-Morphe
+          name: Gboard-MiuixGlass-Test2-Morphe
           if-no-files-found: error
           path: |
-            patches/build/libs/patches-4.7.23-miuix.1.mpp
+            patches/build/libs/patches-4.7.24-miuix.2.mpp
             patches-list.json

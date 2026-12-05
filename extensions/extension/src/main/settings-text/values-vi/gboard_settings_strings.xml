@@ -1253,7 +1253,7 @@
     <string name="gboard_patches_frosted_glass_match_bottom_color_summary">Khi tắt MiGlass, lấy màu nền chủ đề Gboard cho thanh dưới Xiaomi và giữ icon dễ nhìn. Không làm mờ.</string>
     <string name="gboard_patches_miglass_light_tint_title">Cường độ màu kính sáng</string>
     <string name="gboard_patches_miglass_dark_tint_title">Cường độ màu kính tối</string>
-    <string name="gboard_patches_miglass_contrast_tint_summary">Cường độ lớp màu trung tính; 100 tương ứng độ đục tối đa 35%. Giữ blur xuyên cửa sổ.</string>
+    <string name="gboard_patches_miglass_contrast_tint_summary">Cường độ lớp màu kính. Khi bảo vệ tương phản bật: 55–80% cho theme sáng, 60–80% cho theme tối; khi tắt: 0–35%.</string>
     <string name="gboard_patches_miglass_toolbar_start">Lề đầu thanh công cụ</string>
     <string name="gboard_patches_miglass_toolbar_end">Lề cuối thanh công cụ</string>
     <string name="gboard_patches_miglass_toolbar_top">Khoảng trống phía trên toolbar</string>
@@ -1269,4 +1269,6 @@
     <string name="gboard_patches_miglass_toolbar_bottom">Khoảng trống phía dưới toolbar</string>
     <string name="gboard_patches_miuix_key_rim_title">Viền kính trên từng phím</string>
     <string name="gboard_patches_miuix_key_rim_summary">Áp dụng viền phản sáng Miuix cho phím có nền sẵn, giữ nguyên chữ, vùng chạm và nền phím.</string>
+    <string name="gboard_patches_miuix_readability_title">Bảo vệ tương phản chữ</string>
+    <string name="gboard_patches_miuix_readability_summary">Giữ lớp màu kính tối thiểu 55% cho theme sáng, 60% cho theme tối để chữ gốc dễ đọc. Không đọc nền ứng dụng khác. Tắt để kính trong như T1.</string>
 </resources>
