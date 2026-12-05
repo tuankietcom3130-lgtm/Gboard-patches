@@ -516,7 +516,7 @@ public final class GboardFrostedGlassRuntime {
                 state.miGlass.setMiuixStrength(GboardFrostedGlassSettingsRuntime.miuixStrength(false));
                 state.miuixKeyStrength = GboardFrostedGlassSettingsRuntime.miuixStrength(true);
                 float miuixSmooth=GboardFrostedGlassSettingsRuntime.miuixOpt(false)/100f;
-                state.miGlass.setMiuixStyle(miuixSmooth,GboardFrostedGlassSettingsRuntime.miuixBold());
+                state.miGlass.setMiuixStyle(0f,GboardFrostedGlassSettingsRuntime.miuixBold()); // T28 panel outline
                 state.miuixKeys.setStyle(miuixSmooth,GboardFrostedGlassSettingsRuntime.miuixOpt(true));
                 state.lightTint=GboardFrostedGlassSettingsRuntime.contrastTint(false);
                 state.darkTint=GboardFrostedGlassSettingsRuntime.contrastTint(true);
@@ -1851,7 +1851,7 @@ public final class GboardFrostedGlassRuntime {
 
     private static void applyKeyOpacity(View view, Drawable source, State state) {
         Drawable target = opacityTarget(source);
-        if (target == null || state.miuixKeys.ownsButtonFill(target)) return;
+        if (target == null || state.miuixKeys.ownsButtonFill(target) || state.miuixKeys.ownsButtonView(view)) return;
         SurfaceAlpha saved = state.originalKeyAlphas.get(target);
         int current = target.getAlpha();
         if (saved == null) {

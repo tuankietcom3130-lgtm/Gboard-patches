@@ -16,3 +16,5 @@ T27 additionally assembles the original standalone Vertical EdgeStroke and Glass
 T28 reuses the unmodified fused GlassEdge on the panel (MiddleLight/Dark) and standalone Small stroke on key/button surfaces. Shadows use the original GlassShadow falloff on the isolated backing beneath content. No change to any AGSL source.
 
 T29 adds a CPU translation of MaterialAgsl.SilhouetteSdf solely for numerically tracing the Android clip outline. Original AGSL programs are unchanged; the View contour adapter is new and approximate to subpixel precision. Bold and Regular rim presets use the exact upstream style parameters; adjustable shadow alpha is a user multiplier of the source's 0.05.
+
+T30 retains all upstream AGSL. Restores the default T28 Regular shell and circular clip; state-drawable circle handling is Gboard-specific interop.

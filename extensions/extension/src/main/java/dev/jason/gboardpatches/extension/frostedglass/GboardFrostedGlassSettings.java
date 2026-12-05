@@ -40,7 +40,7 @@ public final class GboardFrostedGlassSettings {
     }
     public static final String PREF_MIUIX_SMOOTHING = "pref_miuix_glass_smoothing";
     public static final String PREF_MIUIX_SHADOW = "pref_miuix_glass_shadow";
-    public static final String PREF_MIUIX_BOLD = "pref_miuix_glass_bold";
+    public static final String PREF_MIUIX_BOLD = "pref_miuix_glass_panel_bold";
     public static int readMiuixOpt(SharedPreferences p,boolean shadow) {
         int fallback=shadow?150:100;
         try{
@@ -54,7 +54,7 @@ public final class GboardFrostedGlassSettings {
                 Math.max(0,Math.min(shadow?300:100,n))).commit();
     }
     public static boolean readMiuixBold(SharedPreferences p){
-        return p==null||!Boolean.FALSE.equals(p.getAll().get(PREF_MIUIX_BOLD));
+        return p!=null&&Boolean.TRUE.equals(p.getAll().get(PREF_MIUIX_BOLD));
     }
     public static boolean writeMiuixBold(Context c,boolean bold){
         return c!=null&&editor(c).putBoolean(PREF_MIUIX_BOLD,bold).commit();

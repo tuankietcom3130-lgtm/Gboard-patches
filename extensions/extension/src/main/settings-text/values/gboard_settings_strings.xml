@@ -1267,8 +1267,8 @@
     <string name="gboard_patches_miuix_glass_shell_summary">Original Miuix AGSL edge on the shared rounded backing. Android 13+. 0 disables the edge.</string>
     <string name="gboard_patches_miuix_glass_key_title">Miuix Glass edge — keycaps</string>
     <string name="gboard_patches_miuix_glass_key_summary">Original Miuix AGSL on existing visible key/button fills. Android 13+. 0 disables the edge.</string>
-    <string name="gboard_patches_miuix_smoothing_title">Miuix corner smoothing</string>
-    <string name="gboard_patches_miuix_smoothing_summary">0–100%. Continuous SDF on supported outlines; other key shapes retain their stock clip.</string>
+    <string name="gboard_patches_miuix_smoothing_title">Miuix keycap smoothing</string>
+    <string name="gboard_patches_miuix_smoothing_summary">0–100%. Supported key outlines only. The shared panel retains the T28 circular outline.</string>
     <string name="gboard_patches_miuix_shadow_title">Miuix shadow strength</string>
     <string name="gboard_patches_miuix_shadow_summary">0–300%. 100% is the original shadow alpha. Only under the verified shared backing.</string>
     <string name="gboard_patches_miuix_bold_title">Miuix Bold shell preset</string>

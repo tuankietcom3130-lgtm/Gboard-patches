@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.jason.gboardpatches.extension.frostedglass;
 
+import android.content.res.ColorStateList;
 import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -13,6 +14,7 @@ import android.graphics.Outline;
 import android.graphics.drawable.DrawableContainer;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.graphics.drawable.shapes.OvalShape;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.RippleDrawable;
@@ -317,8 +319,58 @@ final class GboardMiuixGlassEdge {
         void setStyle(float smooth,int shadow){smoothing=smooth;shadowStrength=shadow;}
         private View shadowHost;
         private Shadows shadows;
-        private Drawable buttonFill;
-        private int originalButtonAlpha,writtenButtonAlpha;
+        private final IdentityHashMap<Drawable,HiddenCircle> buttonFills=new IdentityHashMap<>();
+        private View buttonView;
+        private static final ColorStateList CLEAR_COLOR=ColorStateList.valueOf(Color.TRANSPARENT);
+        // A StateListDrawable can reset the selected child's alpha. Remove the
+        // independent body's color instead. Never change the glyph or mask.
+        private static final class HiddenCircle {
+            final Drawable drawable;
+            ColorStateList originalList;
+            int originalColor,originalAlpha;
+            boolean owned;
+            HiddenCircle(Drawable d){drawable=d;}
+            boolean hide(){
+                if(drawable instanceof GradientDrawable g&&g.getColor()!=null){
+                    ColorStateList current=g.getColor();
+                    if(!owned||!CLEAR_COLOR.equals(current))originalList=current;
+                    if(!CLEAR_COLOR.equals(current))g.setColor(CLEAR_COLOR);
+                    owned=true;return true;
+                }
+                if(drawable instanceof ColorDrawable c){
+                    int current=c.getColor();
+                    if(!owned||current!=Color.TRANSPARENT)originalColor=current;
+                    if(current!=Color.TRANSPARENT)c.setColor(Color.TRANSPARENT);
+                    owned=true;return true;
+                }
+                if(drawable instanceof ShapeDrawable shape&&shape.getPaint().getShader()==null){
+                    int current=shape.getPaint().getColor();
+                    if(!owned||Color.alpha(current)!=0)originalColor=current;
+                    if(current!=Color.TRANSPARENT){
+                        shape.getPaint().setColor(Color.TRANSPARENT);shape.invalidateSelf();
+                    }
+                    owned=true;return true;
+                }
+                // Preserve T28 for an independently verified non-solid circle.
+                int alpha=drawable.getAlpha();
+                if(!owned||alpha!=0)originalAlpha=alpha;
+                if(alpha!=0)drawable.setAlpha(0);
+                owned=true;return drawable.getAlpha()==0;
+            }
+            void restore(){
+                if(!owned)return;
+                if(drawable instanceof GradientDrawable g&&originalList!=null){
+                    if(CLEAR_COLOR.equals(g.getColor()))g.setColor(originalList);
+                }else if(drawable instanceof ColorDrawable c){
+                    if(c.getColor()==Color.TRANSPARENT)c.setColor(originalColor);
+                }else if(drawable instanceof ShapeDrawable shape&&shape.getPaint().getShader()==null){
+                    if(shape.getPaint().getColor()==Color.TRANSPARENT){
+                        shape.getPaint().setColor(originalColor);shape.invalidateSelf();
+                    }
+                }else if(drawable.getAlpha()==0)drawable.setAlpha(originalAlpha);
+                owned=false;
+            }
+        }
         private String trailingStatus="trailing=unresolved";
         void begin(){++pass;trailingStatus="trailing=unresolved";}
 
@@ -375,13 +427,13 @@ final class GboardMiuixGlassEdge {
                     if(layered.getId(i)==android.R.id.mask)continue;
                     Circle next=circle(v,layered.getDrawable(i),layer,depth+1);
                     if(next==null)continue;
-                    if(result!=null&&result.fill!=next.fill)return null;
+                    if(result!=null&&result.fill!=next.fill&&!sameCircle(result.area,next.area))return null;
                     result=next;
                 }
                 return result;
             }
             RectF area=circleBounds(v,d);
-            if(area==null||(!visible(d)&&d!=buttonFill))return null;
+            if(area==null||(!visible(d)&&!buttonFills.containsKey(d)))return null;
             return new Circle(v,d,area,layer);
         }
         private Circle trailing(View v,ViewGroup header,int[] origin,float d,Circle best){
@@ -406,12 +458,69 @@ final class GboardMiuixGlassEdge {
                 for(int i=0;i<g.getChildCount();i++)best=trailing(g.getChildAt(i),header,origin,d,best);
             return best;
         }
-        private void restoreButton(){
-            if(buttonFill!=null&&buttonFill.getAlpha()==writtenButtonAlpha)
-                try{buttonFill.setAlpha(originalButtonAlpha);}catch(Throwable ignored){}
-            buttonFill=null;
+        private static boolean sameCircle(RectF a,RectF b){
+            float tolerance=Math.max(1f,Math.min(a.width(),a.height())*.04f);
+            return Math.abs(a.left-b.left)<=tolerance&&Math.abs(a.top-b.top)<=tolerance
+                    &&Math.abs(a.right-b.right)<=tolerance&&Math.abs(a.bottom-b.bottom)<=tolerance;
         }
-        boolean ownsButtonFill(Drawable d){return d!=null&&d==buttonFill;}
+        // Enumerate state children of this measured independent circular fill.
+        // Explicit pressed states and ripple masks remain intact.
+        private void collectCircles(View v,Drawable d,RectF area,int depth,IdentityHashMap<Drawable,Boolean> out){
+            if(d==null||depth>12||out.size()>=32)return;
+            if(d instanceof DrawableWrapper w){
+                collectCircles(v,w.getDrawable(),area,depth+1,out);return;
+            }
+            if(d instanceof StateListDrawable states&&Build.VERSION.SDK_INT>=29){
+                for(int i=0;i<states.getStateCount();i++){
+                    boolean pressed=false;
+                    int[] spec=states.getStateSet(i);
+                    if(spec!=null)for(int attr:spec)if(attr==android.R.attr.state_pressed){pressed=true;break;}
+                    if(!pressed)collectCircles(v,states.getStateDrawable(i),area,depth+1,out);
+                }
+                if(!v.isPressed()&&states.getCurrent()!=states)
+                    collectCircles(v,states.getCurrent(),area,depth+1,out);
+                return;
+            }
+            if(d instanceof DrawableContainer c){
+                if(c.getCurrent()!=c)collectCircles(v,c.getCurrent(),area,depth+1,out);
+                return;
+            }
+            if(d instanceof LayerDrawable layers){
+                for(int i=0;i<layers.getNumberOfLayers();i++){
+                    if(layers.getId(i)==android.R.id.mask)continue;
+                    collectCircles(v,layers.getDrawable(i),area,depth+1,out);
+                }
+                return;
+            }
+            RectF bounds=circleBounds(v,d);
+            if(bounds!=null&&sameCircle(bounds,area))out.put(d,Boolean.TRUE);
+        }
+        private void restoreButton(){
+            for(HiddenCircle item:buttonFills.values())try{item.restore();}catch(Throwable ignored){}
+            if(buttonView!=null)buttonView.invalidate();
+            buttonFills.clear();buttonView=null;
+        }
+        boolean ownsButtonFill(Drawable d){return d!=null&&buttonFills.containsKey(d);}
+        boolean ownsButtonView(View v){return v!=null&&v==buttonView;}
+        private int suppressButton(Circle c){
+            if(buttonView!=c.view){restoreButton();buttonView=c.view;}
+            IdentityHashMap<Drawable,Boolean> wanted=new IdentityHashMap<>();
+            collectCircles(c.view,c.view.getBackground(),c.area,0,wanted);
+            collectCircles(c.view,c.view.getForeground(),c.area,0,wanted);
+            if(!c.view.isPressed())wanted.put(c.fill,Boolean.TRUE);
+            Iterator<Map.Entry<Drawable,HiddenCircle>> old=buttonFills.entrySet().iterator();
+            while(old.hasNext()){
+                Map.Entry<Drawable,HiddenCircle> e=old.next();
+                if(!wanted.containsKey(e.getKey())){e.getValue().restore();old.remove();}
+            }
+            int count=0;
+            for(Drawable d:wanted.keySet()){
+                HiddenCircle item=buttonFills.get(d);
+                if(item==null){d.mutate();item=new HiddenCircle(d);buttonFills.put(d,item);}
+                if(item.hide())count++;
+            }
+            return count;
+        }
         private void noteTrailingCandidates(View v,ViewGroup header,int[] origin,float d,StringBuilder b){
             if(b.length()>420||!v.isShown()||!v.isAttachedToWindow())return;
             if(v!=header&&v.getWidth()>=20*d&&v.getWidth()<=80*d&&v.getHeight()>=20*d&&v.getHeight()<=80*d){
@@ -424,7 +533,10 @@ final class GboardMiuixGlassEdge {
                     Object tag=v.getTag();
                     if(tag instanceof String t&&t.startsWith("."))b.append('/').append(t.substring(0,Math.min(t.length(),70)));
                     b.append(":bg=").append(v.getBackground()==null?"none":v.getBackground().getClass().getSimpleName())
-                     .append(":fg=").append(v.getForeground()==null?"none":v.getForeground().getClass().getSimpleName());
+                     .append(":fg=").append(v.getForeground()==null?"none":v.getForeground().getClass().getSimpleName())
+                     .append(":selected=").append(v.isSelected()).append(":activated=").append(v.isActivated());
+                    if(v.getBackground() instanceof DrawableContainer dc&&dc.getCurrent()!=null)
+                        b.append(":current=").append(dc.getCurrent().getClass().getSimpleName());
                 }
             }
             if(v instanceof ViewGroup g)
@@ -442,13 +554,10 @@ final class GboardMiuixGlassEdge {
                 trailingStatus="trailing=unresolved ["+candidates+"]";
                 return;
             }
-            Drawable fill=c.fill;
-            if(buttonFill!=fill){restoreButton();buttonFill=fill;originalButtonAlpha=fill.getAlpha();writtenButtonAlpha=originalButtonAlpha;}
-            else if(fill.getAlpha()!=writtenButtonAlpha)originalButtonAlpha=fill.getAlpha();
-            // The shared compositor material already supplies the background. Remove
-            // the independent stock solid disk, not the icon, ripple mask or touch target.
-            if(fill.getAlpha()!=0){fill.mutate();fill.setAlpha(0);c.view.invalidate();}
-            writtenButtonAlpha=fill.getAlpha();
+            int stateFills=suppressButton(c);
+            if(stateFills<=0&&!c.view.isPressed()){
+                restoreButton();trailingStatus="trailing=stock (no independent state fill)";return;
+            }
             float[] radii=new float[8];Arrays.fill(radii,Math.min(c.area.width(),c.area.height())*.5f);
             Entry e=entries.get(c.view);
             if(e==null){
@@ -460,7 +569,7 @@ final class GboardMiuixGlassEdge {
             e.edge.configure(c.area,radii,density,true,dark,strength,color(null,dark),null);
             e.restoreClip(c.view);e.edge.style(smoothing,false); // circle has no continuous-mask divergence
             e.pass=pass;e.toolbar=true;
-            trailingStatus="trailing=shared-glass/"+c.layer+"/"+fill.getClass().getSimpleName()+"/alpha="+writtenButtonAlpha;
+            trailingStatus="trailing=shared-glass/"+c.layer+"/"+c.fill.getClass().getSimpleName()+"/state-fills="+stateFills+"; selected="+c.view.isSelected()+"; activated="+c.view.isActivated();
         }
         void clearShadows(){
             if(shadowHost!=null&&shadows!=null)shadowHost.getOverlay().remove(shadows);
