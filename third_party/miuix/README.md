@@ -12,3 +12,5 @@ GboardMiuixGlassShaderSource.java contains the assembled, unmodified AGSL of the
 The Android View adapter uses the upstream GlassEdgeStrokes Big/Small light/dark presets and GlassDefaults.style light/dark rim parameters. It uses smoothing=0 so the shader matches the existing circular Gboard corner clip. It is an adaptation, not upstream's full Compose backdrop pipeline.
 
 T27 additionally assembles the original standalone Vertical EdgeStroke and GlassShadow AGSL from the same revision. Flat/fallback mode follows GlassPanel / GlassIconButton; no fused rim without the refraction pass. The View adapter uses Float/Regular shadows and clips to the known key/button bands.
+
+T28 reuses the unmodified fused GlassEdge on the panel (MiddleLight/Dark) and standalone Small stroke on key/button surfaces. Shadows use the original GlassShadow falloff on the isolated backing beneath content. No change to any AGSL source.

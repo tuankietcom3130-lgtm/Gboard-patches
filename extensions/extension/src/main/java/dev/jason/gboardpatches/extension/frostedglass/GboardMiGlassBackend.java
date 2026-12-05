@@ -230,10 +230,16 @@ final class GboardMiGlassBackend {
         boolean isActive() { return applied; }
         boolean isDark() { return dark; }
         boolean owns(View view) { return view != null && target == view; }
+        View backingForEffects() {
+            return applied&&target!=null&&target.getClass()==View.class&&target.getClipToOutline()
+                    ?target:null;
+        }
+        private String miuixShadowStatus="miuixShadow=off";
+        void setMiuixShadowStatus(String value){miuixShadowStatus=value;}
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope)
                 + "; " + cornerStatus + "; " + toolbarStatus + "; " + tintStatus
-                + "; " + miuixShellStatus + "; " + miuixKeysStatus; }
+                + "; " + miuixShellStatus + "; " + miuixKeysStatus + "; " + miuixShadowStatus; }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
             report(window);
@@ -398,6 +404,7 @@ final class GboardMiGlassBackend {
             ++generation;
             step(miuixShell::clear);
             miuixShellStatus = "miuixEdge=off";
+            miuixShadowStatus="miuixShadow=off";
             step(this::clearTint);
             step(corners::clear);
             cornerStatus = "corners=stock";

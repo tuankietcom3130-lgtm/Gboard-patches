@@ -1354,12 +1354,21 @@ public final class GboardFrostedGlassRuntime {
             if (state.localBlurDrawable == null && state.localRenderNode == null
                     && !state.windowBackgroundChanged) {
                 if (applyNativeGlass(window, keyboardRoot, radiusPx, state, glassTheme)) {
+                    try{
+                        state.miGlass.setMiuixShadowStatus(state.miuixKeys.updateShadows(
+                                keyboardRoot,state.miGlass.backingForEffects()));
+                    }catch(Throwable ignored){
+                        cleanupStep(() -> state.miuixKeys.clearShadows());
+                        state.miGlass.setMiuixShadowStatus("miuixShadow=stock");
+                    }
                     state.applied = true;
                     return true;
                 }
             } else {
                 GboardMiGlassStatus.report(window.getContext(), state.miGlass.decision());
             }
+            cleanupStep(() -> state.miuixKeys.clearShadows());
+            state.miGlass.setMiuixShadowStatus("miuixShadow=off");
             if (state.localRenderNode != null && isBoundedSurface(window)
                     && canUseWindowShape(window, keyboardRoot, shape, state.location)
                     && state.localRenderRoot == keyboardRoot
@@ -1839,7 +1848,7 @@ public final class GboardFrostedGlassRuntime {
 
     private static void applyKeyOpacity(View view, Drawable source, State state) {
         Drawable target = opacityTarget(source);
-        if (target == null) return;
+        if (target == null || state.miuixKeys.ownsButtonFill(target)) return;
         SurfaceAlpha saved = state.originalKeyAlphas.get(target);
         int current = target.getAlpha();
         if (saved == null) {
