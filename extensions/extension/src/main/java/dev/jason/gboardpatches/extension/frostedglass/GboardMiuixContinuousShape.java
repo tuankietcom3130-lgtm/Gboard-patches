@@ -5,6 +5,7 @@ package dev.jason.gboardpatches.extension.frostedglass;
 import android.graphics.Outline;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 
@@ -88,11 +89,13 @@ final class GboardMiuixContinuousShape {
             path=GboardMiuixContinuousShape.path(area,r,s);
         }
         boolean supported(){
+            if(Build.VERSION.SDK_INT<33)return false;
             try{Outline o=new Outline();o.setPath(path);return o.canClip();}
             catch(Throwable ignored){return false;}
         }
         @Override public void getOutline(View view,Outline o){
-            o.setPath(path);o.setAlpha(1f);
+            if(Build.VERSION.SDK_INT>=33){o.setPath(path);o.setAlpha(1f);}
+            else o.setEmpty();
         }
     }
 }
