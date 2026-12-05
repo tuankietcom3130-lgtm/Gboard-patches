@@ -621,6 +621,7 @@ public final class GboardFrostedGlassRuntime {
             updateNativeNavigation(window, root, radiusPx, state);
             return true;
         }
+        state.oemPanel.clear(window, state.miGlass);
         state.nativePanel.clear(window, state.miGlass);
         if (state.navigation.nativeOwned) state.navigation.clear();
         boolean navigationApplied = false;
@@ -837,6 +838,27 @@ public final class GboardFrostedGlassRuntime {
     private static boolean applyNativeGlass(Window window, View root, int radiusPx, State state) {
         NativeGlassPanel panel = state.nativePanel;
         boolean cross = canUseBackgroundBlur(window.getContext());
+        GboardMiGlassOemPanel oem = state.oemPanel;
+        View inputForOem = state.navigationEnabled
+                ? NavigationSurface.navigationInput(root, state.location, state.inputLocation, panel.surface) : null;
+        if (inputForOem != null && cross && KEYBOARD_ROOT_TAG.equals(root.getTag())) {
+            View unified = oem.prepare(window, state.miGlass, root, inputForOem);
+            if (unified != null) {
+                panel.clear(window, state.miGlass);
+                state.miGlass.setScope("nav=OEM-single-panel; " + oem.reason);
+                if (state.miGlass.apply(window, unified, radiusPx, isBoundedKeyboardRoot(window, unified), cross)) {
+                    oem.hideStock();
+                    return true;
+                }
+                oem.reject(window, state.miGlass, state.miGlass.decision());
+            } else if (oem.pending()) {
+                panel.clear(window, state.miGlass);
+                state.miGlass.setScope(oem.reason);
+                return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross);
+            }
+        } else {
+            oem.clear(window, state.miGlass);
+        }
         View input = state.navigationEnabled
                 ? NavigationSurface.navigationInput(root, state.location, state.inputLocation, panel.surface) : null;
         String reason = !state.navigationEnabled ? "nav disabled by setting"
@@ -871,12 +893,22 @@ public final class GboardFrostedGlassRuntime {
             panel.clear(window, state.miGlass);
         }
         // While measuring or after rejection retain the proven keyboard-local material.
-        state.miGlass.setScope(reason);
+        state.miGlass.setScope(reason + "; " + oem.reason);
         return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross);
     }
 
     private static void updateNativeNavigation(Window window, View root, int radiusPx, State state) {
         NativeGlassPanel panel = state.nativePanel;
+        if (state.navigationEnabled && state.oemPanel.input() != null
+                && state.miGlass.isActive() && state.miGlass.owns(state.oemPanel.panel())) {
+            state.navigation.takeOverNative(state.oemPanel.input());
+            // The OEM toolbar owns its icon/gesture colors. Do not add a second
+            // navigation tint or blur over the shared backing material.
+            if (state.settingsLoaded) releaseWindowNavigation(window, state);
+            state.navigationJoined = false;
+            state.miGlass.report(window);
+            return;
+        }
         boolean ready = state.navigationEnabled && panel.host != null
                 && state.miGlass.isActive() && state.miGlass.owns(panel.surface);
         if (ready) {
@@ -1675,6 +1707,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void clearBlurEffects(Window window, State state) {
+        cleanupStep(() -> state.oemPanel.clear(window, state.miGlass));
         cleanupStep(() -> state.nativePanel.clear(window, state.miGlass));
         cleanupStep(() -> state.miGlass.clear(window));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && state.windowBlurApplied) {
@@ -2027,6 +2060,7 @@ public final class GboardFrostedGlassRuntime {
     private static final class State {
         final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
         final NativeGlassPanel nativePanel = new NativeGlassPanel();
+        final GboardMiGlassOemPanel oemPanel = new GboardMiGlassOemPanel();
         boolean nativeNavStylingRejected;
         final NavigationSurface navigation = new NavigationSurface();
         final Drawable originalBackground;

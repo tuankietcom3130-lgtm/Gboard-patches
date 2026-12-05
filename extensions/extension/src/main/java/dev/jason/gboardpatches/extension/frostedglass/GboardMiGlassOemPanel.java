@@ -1,0 +1,194 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package dev.jason.gboardpatches.extension.frostedglass;
+
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.FrameLayout;
+import java.lang.reflect.Field;
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+/** Optional single backing panel for the stock Xiaomi bottom module and docked Gboard. */
+final class GboardMiGlassOemPanel {
+    private static final String MANAGER = "com.miui.inputmethod.InputMethodBottomManager";
+    private static final String WRAPPER = "com.miui.inputmethod.InputMethodBottomView";
+    private static final int BOTTOM_ID = 0x7f0a019f;
+    private FrameLayout host;
+    private View panel, input, bottom;
+    private View[] paint;
+    private int x, y, width, height, pending;
+    private View rejectedBottom;
+    private Object rejectedToken;
+    private boolean oldClip;
+    private final Map<Drawable,Integer> alphas = new IdentityHashMap<>();
+    String reason = "OEM bottom not checked";
+
+    View input() { return input; }
+    View panel() { return panel; }
+    boolean pending() { return panel != null; }
+
+    private static Object field(Class<?> owner, Object instance, String name) throws ReflectiveOperationException {
+        Field f = owner.getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(instance);
+    }
+    private static boolean descendant(View child, View parent) {
+        for (View v = child; v != null; v = v.getParent() instanceof View p ? p : null)
+            if (v == parent) return true;
+        return false;
+    }
+    private static int[] location(View v) {
+        int[] xy = new int[2];
+        v.getLocationInWindow(xy);
+        return xy;
+    }
+    private static boolean sameBounds(View a, View b) {
+        int[] aa = location(a), bb = location(b);
+        return a.getWidth() == b.getWidth() && a.getHeight() == b.getHeight()
+                && aa[0] == bb[0] && aa[1] == bb[1];
+    }
+    static boolean adjacent(int keyboardBottom, int inputBottom, int toolbarTop) {
+        return keyboardBottom <= toolbarTop && Math.abs((long) inputBottom - toolbarTop) <= 2;
+    }
+    private static boolean transparentPath(View child, View stop, View[] permitted) {
+        for (View v = child.getParent() instanceof View p ? p : null; v != null && v != stop;
+                v = v.getParent() instanceof View p ? p : null) {
+            boolean allowed = false;
+            for (View a : permitted) if (a == v) { allowed = true; break; }
+            Drawable d = v.getBackground();
+            if (!allowed && d != null && d.getAlpha() != 0
+                    && !(d instanceof ColorDrawable c && Color.alpha(c.getColor()) == 0)) return false;
+        }
+        return true;
+    }
+    private View fail(Window w, GboardMiGlassBackend.Session glass, String why) {
+        clear(w, glass);
+        reason = "OEM stock: " + why;
+        return null;
+    }
+
+    View prepare(Window w, GboardMiGlassBackend.Session glass, View root, View inputView) {
+        try {
+            if (inputView == null || !root.isShown())
+                return fail(w, glass, "docked InputView unavailable");
+            Class<?> manager = Class.forName(MANAGER, false, root.getContext().getClassLoader());
+            Object raw = field(manager, null, "sBottomView");
+            if (!(raw instanceof View bar) || bar.getId() != BOTTOM_ID || !bar.isShown()
+                    || !bar.isAttachedToWindow() || bar.getWindowToken() != root.getWindowToken())
+                return fail(w, glass, "bottom not visible in IME");
+            if (bar == rejectedBottom && bar.getWindowToken() == rejectedToken)
+                return fail(w, glass, "panel rejected for this attachment");
+            // Do not compete with a separately installed BottomMiGlass V1/V2.
+            int type = (Integer) field(View.class, bar, "mMaterialType");
+            if (type != 0) return fail(w, glass, "separate bottom material active; restore original Frequently");
+            Object helper = field(manager, null, "sBottomViewHelper");
+            if (helper == null) return fail(w, glass, "bottom helper missing");
+            Object areaObject = field(helper.getClass(), helper, "mMiuiBottomArea");
+            if (!(areaObject instanceof View area)
+                    || !(bar.getParent() instanceof View layout)
+                    || !(layout.getParent() instanceof View wrapper)
+                    || !WRAPPER.equals(wrapper.getClass().getName()) || wrapper.getParent() != area
+                    || !sameBounds(bar, layout) || !sameBounds(bar, wrapper))
+                return fail(w, glass, "bottom wrapper geometry mismatch");
+            View content = w.findViewById(android.R.id.content);
+            if (!(content instanceof FrameLayout frame) || !descendant(root, frame)
+                    || !descendant(bar, frame) || frame == root || frame == bar)
+                return fail(w, glass, "no shared content FrameLayout");
+            View[] layers = sameBounds(bar, area)
+                    ? new View[]{bar, layout, wrapper, area} : new View[]{bar, layout, wrapper};
+            if (!transparentPath(root, frame, layers) || !transparentPath(bar, frame, layers))
+                return fail(w, glass, "opaque ancestor outside known bottom backgrounds");
+            int[] k = location(root), b = location(bar), in = location(inputView), h = location(frame);
+            int pw = root.getWidth(), ph = b[1] + bar.getHeight() - k[1];
+            int px = k[0] - h[0], py = k[1] - h[1];
+            if (pw <= 0 || bar.getHeight() <= 0 || k[0] != b[0] || pw != bar.getWidth()
+                    || !adjacent(k[1] + root.getHeight(), in[1] + inputView.getHeight(), b[1])
+                    || b[1] - k[1] - root.getHeight() > inputView.getPaddingBottom() + 2
+                    || px < 0 || py < 0 || (long) px + pw > frame.getWidth()
+                    || (long) py + ph > frame.getHeight()
+                    || !GboardFrostedGlassRuntime.isBoundedSurface(ph,
+                            root.getResources().getDisplayMetrics().heightPixels))
+                return fail(w, glass, "nonadjacent or unbounded geometry");
+            if (host != frame || bottom != bar || input != inputView || panel == null
+                    || panel.getParent() != frame) {
+                clear(w, glass);
+                host = frame; bottom = bar; input = inputView; paint = layers;
+                oldClip = frame.getClipToPadding();
+                panel = new View(frame.getContext());
+                panel.setBackgroundColor(Color.TRANSPARENT);
+                panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                panel.setFocusable(false); panel.setClickable(false);
+                panel.setWillNotDraw(false);
+                frame.setClipToPadding(false);
+                x = px; y = py; width = pw; height = ph;
+                frame.addView(panel, 0, params(frame));
+                frame.postInvalidateOnAnimation();
+                reason = "OEM panel awaiting measure";
+                return null;
+            }
+            paint = layers;
+            if (x != px || y != py || width != pw || height != ph) {
+                x = px; y = py; width = pw; height = ph; pending = 0;
+                panel.setLayoutParams(params(frame));
+                frame.postInvalidateOnAnimation();
+                reason = "OEM panel awaiting relayout";
+                return null;
+            }
+            int[] p = location(panel);
+            if (!panel.isAttachedToWindow() || panel.getWindowToken() != root.getWindowToken()
+                    || frame.indexOfChild(panel) != 0 || p[0] != k[0] || p[1] != k[1]
+                    || panel.getWidth() != pw || panel.getHeight() != ph) {
+                if (++pending > 12) { reject(w, glass, "measured bounds mismatch"); return null; }
+                frame.postInvalidateOnAnimation();
+                reason = "OEM panel pending exact bounds";
+                return null;
+            }
+            pending = 0;
+            reason = "OEM single panel " + pw + "x" + ph + ", bottom=" + bar.getHeight();
+            return panel;
+        } catch (Throwable t) {
+            return fail(w, glass, GboardMiGlassStatus.reason(t));
+        }
+    }
+    private FrameLayout.LayoutParams params(FrameLayout frame) {
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(width, height, Gravity.TOP | Gravity.LEFT);
+        p.leftMargin = x - frame.getPaddingLeft();
+        p.topMargin = y - frame.getPaddingTop();
+        return p;
+    }
+    void hideStock() {
+        if (paint == null) return;
+        for (View v : paint) {
+            Drawable d = v.getBackground();
+            if (d == null) continue;
+            d.mutate();
+            int alpha = d.getAlpha();
+            if (!alphas.containsKey(d) || alpha != 0) alphas.put(d, alpha);
+            if (alpha != 0) { d.setAlpha(0); v.invalidate(); }
+        }
+    }
+    void reject(Window w, GboardMiGlassBackend.Session glass, String why) {
+        rejectedBottom = bottom;
+        rejectedToken = bottom == null ? null : bottom.getWindowToken();
+        fail(w, glass, why);
+    }
+    void clear(Window w, GboardMiGlassBackend.Session glass) {
+        for (Map.Entry<Drawable,Integer> e : alphas.entrySet())
+            try { e.getKey().setAlpha(e.getValue()); } catch (Throwable ignored) {}
+        alphas.clear();
+        if (glass.owns(panel)) glass.clear(w);
+        FrameLayout f = host;
+        View p = panel;
+        boolean clip = oldClip;
+        host = null; panel = null; bottom = null; input = null; paint = null; pending = 0;
+        if (f != null) {
+            try { if (p != null && p.getParent() == f) f.removeView(p); } catch (Throwable ignored) {}
+            try { f.setClipToPadding(clip); f.invalidate(); } catch (Throwable ignored) {}
+        }
+    }
+}
