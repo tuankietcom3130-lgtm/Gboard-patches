@@ -4,6 +4,7 @@ package dev.jason.gboardpatches.extension.frostedglass;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -73,6 +74,9 @@ final class GboardMiGlassOemPanel {
     }
 
     View prepare(Window w, GboardMiGlassBackend.Session glass, View root, View inputView) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return fail(w, glass, "Android API below 31");
+        }
         try {
             if (inputView == null || !root.isShown())
                 return fail(w, glass, "docked InputView unavailable");
