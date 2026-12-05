@@ -1254,4 +1254,16 @@
     <string name="gboard_patches_miglass_light_tint_title">Lớp màu kính sáng</string>
     <string name="gboard_patches_miglass_dark_tint_title">Lớp màu kính tối</string>
     <string name="gboard_patches_miglass_contrast_tint_summary">Tăng tương phản bằng lớp màu trên mặt kính chung. 0% tắt lớp màu; giá trị cao làm nền phía sau ít hiện rõ hơn.</string>
+    <string name="gboard_patches_miglass_toolbar_start">Lề đầu thanh công cụ</string>
+    <string name="gboard_patches_miglass_toolbar_end">Lề cuối thanh công cụ</string>
+    <string name="gboard_patches_miglass_toolbar_top">Lề trên thanh công cụ</string>
+    <string name="gboard_patches_miglass_toolbar_spacing">Khoảng cách biểu tượng thanh công cụ</string>
+    <string name="gboard_patches_miglass_toolbar_summary">Khoảng cách thêm so với gốc. 0 giữ nguyên; tự giới hạn theo không gian còn lại.</string>
+    <string name="gboard_patches_miglass_adaptive_title">Adaptive MiGlass</string>
+    <string name="gboard_patches_miglass_adaptive_off">Tắt (theo chủ đề bàn phím)</string>
+    <string name="gboard_patches_miglass_adaptive_basic">Cơ bản (sáng/tối)</string>
+    <string name="gboard_patches_miglass_adaptive_advanced">Nâng cao (lớp màu thích ứng)</string>
+    <string name="gboard_patches_miglass_adaptive_summary">Chỉ đo độ sáng nền khi có quyền. Nếu không hỗ trợ, dùng chủ đề bàn phím; giữ màu chữ trên phím.</string>
+    <string name="gboard_patches_miglass_adaptive_sync">Đồng bộ kính clipboard</string>
+    <string name="gboard_patches_miglass_adaptive_sync_summary">Dùng lại kiểu kính thích ứng trên khung clipboard chung. Tắt sẽ theo chủ đề bàn phím. Frequently và bàn phím luôn dùng chung một khung kính.</string>
 </resources>

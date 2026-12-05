@@ -53,7 +53,7 @@ public final class GboardFrostedGlassSettingsFeature
     private final String faqFlickeringTitle;
 
     public GboardFrostedGlassSettingsFeature(Context context) {
-        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / MiGlass T22";
+        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / MiGlass T23";
         entrySummary = text(context, R.string.gboard_patches_frosted_glass_summary);
         headerBadge = text(context, R.string.gboard_patches_header_badge);
         errorTitle = text(context, R.string.gboard_patches_frosted_glass_error_title);
@@ -156,6 +156,8 @@ public final class GboardFrostedGlassSettingsFeature
                                 GboardPatchesSettingsContract.refresh(host);
                                 requestRestart(host);
                             })));
+            addAdaptiveRows(rows, host, context, preferences, enabled);
+            for (int i=0;i<4;i++) addToolbarRow(rows, host, context, preferences, enabled, i);
             addContrastTintRow(rows, host, context, preferences, enabled, false);
             addContrastTintRow(rows, host, context, preferences, enabled, true);
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode, opacity);
@@ -208,6 +210,52 @@ public final class GboardFrostedGlassSettingsFeature
         } catch (Throwable failure) {
             Log.w(TAG, "Unable to open the frosted glass FAQ", failure);
         }
+    }
+
+    private void addToolbarRow(java.util.List<GboardPatchesSettingsContract.Row> rows,
+            GboardPatchesSettingsContract.FeatureHost host, Context context,
+            SharedPreferences prefs, boolean enabled, int index) {
+        int[] ids={R.string.gboard_patches_miglass_toolbar_start,
+            R.string.gboard_patches_miglass_toolbar_end,R.string.gboard_patches_miglass_toolbar_top,
+            R.string.gboard_patches_miglass_toolbar_spacing};
+        String title=text(context,ids[index]);
+        int dp=GboardFrostedGlassSettings.toolbarDp(prefs,index);
+        int max=GboardFrostedGlassSettings.toolbarMax(index);
+        String range="0–"+max+" dp";
+        rows.add(new GboardPatchesSettingsContract.SelectorRow(title,
+            text(context,R.string.gboard_patches_miglass_toolbar_summary)+" ("+range+")",dp+" dp",enabled,
+            () -> GboardPatchesSettingsContract.showTextInputDialog(host,title,range,Integer.toString(dp),value -> {
+                try {
+                    int n=Integer.parseInt(value.trim());
+                    if(n<0||n>max)throw new NumberFormatException();
+                    GboardFrostedGlassSettings.writeToolbarDp(context,index,n);
+                    GboardPatchesSettingsContract.refresh(host); requestRestart(host);
+                } catch(NumberFormatException bad){ GboardPatchesSettingsContract.showMessage(host,range); }
+            })));
+    }
+    private void addAdaptiveRows(java.util.List<GboardPatchesSettingsContract.Row> rows,
+            GboardPatchesSettingsContract.FeatureHost host, Context context,
+            SharedPreferences prefs, boolean enabled) {
+        String[] labels={text(context,R.string.gboard_patches_miglass_adaptive_off),
+            text(context,R.string.gboard_patches_miglass_adaptive_basic),
+            text(context,R.string.gboard_patches_miglass_adaptive_advanced)};
+        String[] modes={"off","basic","advanced"};
+        String mode=GboardFrostedGlassSettings.adaptiveMode(prefs);
+        String title=text(context,R.string.gboard_patches_miglass_adaptive_title);
+        rows.add(new GboardPatchesSettingsContract.SelectorRow(title,
+            text(context,R.string.gboard_patches_miglass_adaptive_summary),
+            labels["advanced".equals(mode)?2:"basic".equals(mode)?1:0],enabled,
+            () -> GboardPatchesSettingsContract.showChoiceDialog(host,title,labels,modes,mode,"",()->{},value->{
+                GboardFrostedGlassSettings.writeAdaptiveMode(context,value);
+                GboardPatchesSettingsContract.refresh(host);requestRestart(host);
+            })));
+        rows.add(new GboardPatchesSettingsContract.ToggleRow(
+            text(context,R.string.gboard_patches_miglass_adaptive_sync),
+            text(context,R.string.gboard_patches_miglass_adaptive_sync_summary),
+            enabled&&!"off".equals(mode),GboardFrostedGlassSettings.adaptiveSync(prefs),value->{
+                GboardFrostedGlassSettings.writeAdaptiveSync(context,value);
+                GboardPatchesSettingsContract.refresh(host);requestRestart(host);
+            }));
     }
 
     private void addContrastTintRow(java.util.List<GboardPatchesSettingsContract.Row> rows,

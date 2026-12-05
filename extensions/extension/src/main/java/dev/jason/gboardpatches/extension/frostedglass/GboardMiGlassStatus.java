@@ -18,9 +18,9 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 /** Local-only diagnostic for the render backend, not keyboard input or editor data. */
 final class GboardMiGlassStatus {
-    static final String TAG = "GboardMiGlass22";
-    static final String BUILD = "MiGlass Test 22";
-    private static final String FILE = "miglass-test22-status.txt";
+    static final String TAG = "GboardMiGlass23";
+    static final String BUILD = "MiGlass Test 23";
+    private static final String FILE = "miglass-test23-status.txt";
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor();
     private static String last;
 
@@ -92,7 +92,8 @@ final class GboardMiGlassStatus {
             boolean cross = manager != null && manager.isCrossWindowBlurEnabled();
             return pkg + "\nmask=0x" + Integer.toHexString(mask)
                     + " | MiGlass " + ((mask & 8) != 0 ? "allowed" : "not allowed")
-                    + " | pass_blur=" + pass + " | cross-window blur=" + cross;
+                    + " | pass_blur=" + pass + " | cross-window blur=" + cross
+                    + "\nAdaptive sampling permission: " + (GboardMiGlassAdaptive.allowed(context)?"granted":"not granted; theme fallback");
         } catch (Throwable failure) {
             return "Material probe unavailable: " + reason(failure);
         }

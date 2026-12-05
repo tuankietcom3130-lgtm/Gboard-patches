@@ -19,6 +19,41 @@ public final class GboardFrostedGlassSettings {
     public static final String PREF_KEY_MATCH_BOTTOM_COLOR = "pref_miglass_match_oem_bottom_color";
     public static final String PREF_KEY_LIGHT_TINT = "pref_miglass_light_tint_percent";
     public static final String PREF_KEY_DARK_TINT = "pref_miglass_dark_tint_percent";
+    public static final String[] TOOLBAR_KEYS = {
+        "pref_miglass_toolbar_start_dp", "pref_miglass_toolbar_end_dp",
+        "pref_miglass_toolbar_top_dp", "pref_miglass_toolbar_spacing_dp"
+    };
+    private static final int[] TOOLBAR_DEFAULTS = {4, 4, 4, 0};
+    public static final String PREF_ADAPTIVE_MODE = "pref_miglass_adaptive_mode";
+    public static final String PREF_ADAPTIVE_SYNC = "pref_miglass_adaptive_sync";
+    public static int toolbarMax(int i) { return i == 3 ? 8 : 24; }
+    public static int toolbarDp(SharedPreferences p, int i) {
+        if (i < 0 || i >= TOOLBAR_KEYS.length) return 0;
+        try {
+            Object v = p == null ? null : p.getAll().get(TOOLBAR_KEYS[i]);
+            int n = v instanceof Number ? ((Number)v).intValue() : Integer.parseInt(String.valueOf(v));
+            return Math.max(0, Math.min(toolbarMax(i), n));
+        } catch (Throwable ignored) { return TOOLBAR_DEFAULTS[i]; }
+    }
+    public static boolean writeToolbarDp(Context c, int i, int n) {
+        return c != null && i >= 0 && i < TOOLBAR_KEYS.length && editor(c)
+                .putInt(TOOLBAR_KEYS[i], Math.max(0, Math.min(toolbarMax(i), n))).commit();
+    }
+    public static String adaptiveMode(SharedPreferences p) {
+        Object v = p == null ? null : p.getAll().get(PREF_ADAPTIVE_MODE);
+        return "basic".equals(v) ? "basic" : "advanced".equals(v) ? "advanced" : "off";
+    }
+    public static boolean writeAdaptiveMode(Context c, String v) {
+        return c != null && editor(c).putString(PREF_ADAPTIVE_MODE,
+                "basic".equals(v) ? "basic" : "advanced".equals(v) ? "advanced" : "off").commit();
+    }
+    public static boolean adaptiveSync(SharedPreferences p) {
+        Object v = p == null ? null : p.getAll().get(PREF_ADAPTIVE_SYNC);
+        return v == null || Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v));
+    }
+    public static boolean writeAdaptiveSync(Context c, boolean v) {
+        return c != null && editor(c).putBoolean(PREF_ADAPTIVE_SYNC, v).commit();
+    }
     public static final int DEFAULT_LIGHT_TINT = 40;
     public static final int DEFAULT_DARK_TINT = 60;
 

@@ -182,7 +182,20 @@ android {
     }
 }
 
+// Compile-only signature; device provides the runtime implementation.
+val compileMiGlassSamplingStub by tasks.registering(JavaCompile::class) {
+    source(fileTree("src/hidden-api-stubs/java") { include("**/*.java") })
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir("hidden-api-stubs/classes"))
+    options.release.set(8)
+}
+val miGlassSamplingStubJar by tasks.registering(Jar::class) {
+    from(compileMiGlassSamplingStub.flatMap { it.destinationDirectory })
+    archiveFileName.set("miglass-sampling-stubs.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("hidden-api-stubs"))
+}
 dependencies {
+    compileOnly(files(miGlassSamplingStubJar))
     compileOnly("androidx.annotation:annotation:1.9.1")
     implementation(libs.apache.ftpserver.core)
     implementation(libs.apache.mina.core)

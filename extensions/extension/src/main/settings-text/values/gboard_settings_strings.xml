@@ -1257,4 +1257,16 @@
     <string name="gboard_patches_miglass_light_tint_title">Light glass contrast tint</string>
     <string name="gboard_patches_miglass_dark_tint_title">Dark glass contrast tint</string>
     <string name="gboard_patches_miglass_contrast_tint_summary">Tint the shared glass behind the keyboard to improve contrast. 0% disables tint; higher values reduce backdrop visibility.</string>
+    <string name="gboard_patches_miglass_toolbar_start">Toolbar start padding</string>
+    <string name="gboard_patches_miglass_toolbar_end">Toolbar end padding</string>
+    <string name="gboard_patches_miglass_toolbar_top">Toolbar top padding</string>
+    <string name="gboard_patches_miglass_toolbar_spacing">Toolbar icon spacing</string>
+    <string name="gboard_patches_miglass_toolbar_summary">Extra spacing over stock. Zero keeps stock spacing; limited to available room.</string>
+    <string name="gboard_patches_miglass_adaptive_title">Adaptive MiGlass</string>
+    <string name="gboard_patches_miglass_adaptive_off">Off (keyboard theme)</string>
+    <string name="gboard_patches_miglass_adaptive_basic">Basic (light/dark)</string>
+    <string name="gboard_patches_miglass_adaptive_advanced">Advanced (adaptive tint)</string>
+    <string name="gboard_patches_miglass_adaptive_summary">Uses permitted backdrop luma only. If unavailable, keeps the keyboard theme. Preserves key glyph colors.</string>
+    <string name="gboard_patches_miglass_adaptive_sync">Sync shared clipboard glass</string>
+    <string name="gboard_patches_miglass_adaptive_sync_summary">Reuse the last adaptive profile on the common clipboard panel. Off uses the keyboard palette. Frequently and keyboard always share one glass panel.</string>
 </resources>

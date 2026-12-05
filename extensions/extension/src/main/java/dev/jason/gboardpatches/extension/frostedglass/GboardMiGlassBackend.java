@@ -121,6 +121,10 @@ final class GboardMiGlassBackend {
         private String cornerStatus = "corners=stock";
         private String toolbarStatus = "toolbarInset=stock";
         private int lightTintPercent, darkTintPercent;
+        private Boolean adaptivePaletteDark;
+        private int adaptivePercent=-1;
+        private String adaptiveStatus="adaptive=off";
+        void setAdaptive(Boolean palette,int percent,String status){adaptivePaletteDark=palette;adaptivePercent=percent;adaptiveStatus=status;}
         private View tintTarget;
         private ColorDrawable tintFill;
         private String tintStatus = "contrastTint=off";
@@ -129,7 +133,7 @@ final class GboardMiGlassBackend {
             darkTintPercent = Math.max(0, Math.min(100, dark));
         }
         boolean hasStrongDarkTint() {
-            return applied && dark && tintTarget == target && tintFill != null
+            return applied && (adaptivePaletteDark!=null?adaptivePaletteDark:dark) && tintTarget == target && tintFill != null
                     && target != null && target.getForeground() == tintFill
                     && (tintFill.getColor() >>> 24) >= 140;
         }
@@ -148,7 +152,8 @@ final class GboardMiGlassBackend {
          * Never attach a foreground to the actual keyboard root or popup. */
         private void updateTint(View backing, boolean night, boolean ownedBacking) {
             try {
-                int percent = night ? darkTintPercent : lightTintPercent;
+                boolean palette=adaptivePaletteDark!=null?adaptivePaletteDark:night;
+                int percent=adaptivePercent>=0?adaptivePercent:palette?darkTintPercent:lightTintPercent;
                 if (!ownedBacking || backing.getClass() != View.class || percent == 0) {
                     clearTint();
                     if (!ownedBacking && percent != 0) tintStatus = "contrastTint=stock (no isolated backing)";
@@ -162,7 +167,7 @@ final class GboardMiGlassBackend {
                         return;
                     }
                 }
-                int rgb = night ? 0x000000 : 0xa0a0a0;
+                int rgb = palette ? 0x000000 : 0xa0a0a0;
                 int argb = (Math.round(percent * 255f / 100f) << 24) | rgb;
                 if (tintFill == null) {
                     tintTarget = backing;
@@ -172,7 +177,7 @@ final class GboardMiGlassBackend {
                     tintFill.setColor(argb);
                     backing.invalidate();
                 }
-                tintStatus = "contrastTint=" + (night ? "dark:" : "light:") + percent
+                tintStatus = "contrastTint=" + (palette ? "dark:" : "light:") + percent
                         + "%/#" + Integer.toHexString(argb);
             } catch (Throwable failure) {
                 step(this::clearTint);
@@ -208,7 +213,7 @@ final class GboardMiGlassBackend {
         boolean owns(View view) { return view != null && target == view; }
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope)
-                + "; " + cornerStatus + "; " + toolbarStatus + "; " + tintStatus; }
+                + "; " + cornerStatus + "; " + toolbarStatus + "; " + tintStatus + "; " + adaptiveStatus; }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
             report(window);
