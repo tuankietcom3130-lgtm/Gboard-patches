@@ -182,8 +182,8 @@ final class GboardMiGlassOemPanel {
             }
             paint = layers;
             if (x != px || y != py || width != pw || height != ph) {
-                if (glass.owns(panel)) glass.clear(w);
-                restorePaint();
+                // Same attached backing View, same material and token. Layout updates
+                // its RenderNode bounds without unregistering the PassBlur texture.
                 x = px; y = py; width = pw; height = ph;
                 panel.setLayoutParams(params(frame));
                 frame.postInvalidateOnAnimation();
@@ -388,7 +388,7 @@ final class GboardMiGlassOemPanel {
                 return fail(w, glass, "nonadjacent or unbounded geometry; keyboard=" + bounds(root)
                         + ", input=" + bounds(inputView) + ", toolbar=" + bounds(bar)
                         + ", host=" + bounds(frame) + ", padding=" + inputView.getPaddingBottom());
-            if (host != frame || bottom != bar || input != inputView || panel == null
+            if (host != frame || bottom != bar || panel == null
                     || panel.getParent() != frame) {
                 clear(w, glass);
                 host = frame; bottom = bar; input = inputView; paint = layers;
@@ -405,6 +405,7 @@ final class GboardMiGlassOemPanel {
                 reason = "OEM panel awaiting measure";
                 return null;
             }
+            input = inputView;
             paint = layers;
             if (x != px || y != py || width != pw || height != ph) {
                 x = px; y = py; width = pw; height = ph; pending = 0;

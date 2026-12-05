@@ -59,7 +59,9 @@ public final class GboardFrostedGlassRuntime {
     // window keeps drawing while it slides out. Keep the glass until that animation ends.
     private static final long HIDE_RESTORE_MS = 500L;
     // OEM popup windows can show or dismiss without laying out the IME itself.
-    private static final long OEM_POPUP_CHECK_MS = 160L;
+    // Shorter detection interval while docked IME is visible. No redraw on an
+    // unchanged, closed popup; retain the existing hide/disable cancellation.
+    private static final long OEM_POPUP_CHECK_MS = 48L;
     private static final int TARGET_SURFACE = 1;
     private static final int TARGET_KEY = 2;
     private static final int TARGET_ACTION_KEY = 4;
@@ -594,6 +596,8 @@ public final class GboardFrostedGlassRuntime {
                     state.clipboardPendingSince = SystemClock.uptimeMillis();
                 if (SystemClock.uptimeMillis() - state.clipboardPendingSince < 1500L
                         && state.navigationEnabled && cross) {
+                    // Keep the same backing material registered during relayout.
+                    // Restore the stock popup fill until exact bounds are validated.
                     state.popupPaint.clear(window);
                     state.ready = true;
                     GboardMiGlassStatus.report(context, "popup=clipboard-pending; "
@@ -1070,6 +1074,13 @@ public final class GboardFrostedGlassRuntime {
             } else if (oem.pending()) {
                 panel.clear(window, state.miGlass);
                 state.miGlass.setScope(oem.reason);
+                View retained = oem.panel();
+                // Reuse the bounded backing during a normal relayout instead of
+                // switching to root for one frame and back to the panel next frame.
+                if (retained != null && retained.isAttachedToWindow() && retained.isShown()
+                        && retained.getWindowToken() == root.getWindowToken()
+                        && state.miGlass.isActive() && state.miGlass.owns(retained)
+                        && isBoundedKeyboardRoot(window, retained)) return true;
                 return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross,
                         theme.dark, theme.source);
             }

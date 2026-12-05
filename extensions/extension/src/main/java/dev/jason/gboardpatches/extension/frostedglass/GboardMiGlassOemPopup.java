@@ -26,6 +26,9 @@ final class GboardMiGlassOemPopup {
     private View hiddenInputArea;
     private float savedInputAlpha;
     private long hiddenAt;
+    private long revealAt;
+    private final Map<Drawable,Integer> appliedAlphas = new IdentityHashMap<>();
+    private static final long REVEAL_MS = 80L;
     private final Map<Drawable,Integer> alphas = new IdentityHashMap<>();
     private View target;
     private PopupWindow owner;
@@ -153,15 +156,28 @@ final class GboardMiGlassOemPopup {
             }
             if (input.isShown() && input.getAlpha() != 0f)
                 return fail(ime, "keyboard pixels still visible");
+            // The keyboard pixels are already suppressed and a bounded common
+            // backing has been accepted. Ease only the stock fill, not popup
+            // position, text, rows, icon alpha or the Window.
+            long now = SystemClock.uptimeMillis();
+            if (revealAt == 0L) revealAt = now;
+            float fraction = Math.min(1f, (now - revealAt) / (float) REVEAL_MS);
+            float remain = (1f - fraction) * (1f - fraction);
             boolean changed = false;
             for (Drawable bg : backgrounds) {
                 bg.mutate();
                 int alpha = bg.getAlpha();
-                if (!alphas.containsKey(bg) || alpha != 0) alphas.put(bg, alpha);
-                if (alpha != 0) { bg.setAlpha(0); changed = true; }
+                Integer written = appliedAlphas.get(bg);
+                if (written == null || alpha != written) alphas.put(bg, alpha);
+                int next = Math.round(alphas.get(bg) * remain);
+                if (alpha != next) { bg.setAlpha(next); changed = true; }
+                appliedAlphas.put(bg, next);
             }
             if (changed) view.invalidate();
-            reason = "popup=clipboard-shared-transparent; keysHidden=true; no second blur";
+            if (fraction < 1f) {
+                ime.getDecorView().postInvalidateOnAnimation();
+                reason = "popup=clipboard-revealing-shared-panel; keysHidden=true";
+            } else reason = "popup=clipboard-shared-transparent; keysHidden=true; no second blur";
             return true;
         } catch (Throwable t) {
             return fail(ime, GboardMiGlassStatus.reason(t));
@@ -184,6 +200,8 @@ final class GboardMiGlassOemPopup {
             try { hidden.setAlpha(savedInputAlpha); } catch (Throwable ignored) {}
         }
         hiddenAt = 0L;
+        revealAt = 0L;
+        appliedAlphas.clear();
         if (target != null) target.invalidate();
         target = null; owner = null; shared = false;
     }
