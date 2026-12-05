@@ -1254,4 +1254,7 @@
     <string name="gboard_patches_hide_long_press_accents_presets_apply">Apply</string>
     <string name="gboard_patches_frosted_glass_match_bottom_color_title">Match Xiaomi bottom bar to keyboard theme</string>
     <string name="gboard_patches_frosted_glass_match_bottom_color_summary">When MiGlass is off, use the solid keyboard background color for the Xiaomi bottom bar and keep its icons readable. No blur.</string>
+    <string name="gboard_patches_miglass_light_tint_title">Light glass contrast tint</string>
+    <string name="gboard_patches_miglass_dark_tint_title">Dark glass contrast tint</string>
+    <string name="gboard_patches_miglass_contrast_tint_summary">Tint the shared glass behind the keyboard to improve contrast. 0% disables tint; higher values reduce backdrop visibility.</string>
 </resources>

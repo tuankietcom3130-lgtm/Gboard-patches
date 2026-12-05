@@ -53,7 +53,7 @@ public final class GboardFrostedGlassSettingsFeature
     private final String faqFlickeringTitle;
 
     public GboardFrostedGlassSettingsFeature(Context context) {
-        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / MiGlass T21";
+        entryTitle = text(context, R.string.gboard_patches_frosted_glass_title) + " / MiGlass T22";
         entrySummary = text(context, R.string.gboard_patches_frosted_glass_summary);
         headerBadge = text(context, R.string.gboard_patches_header_badge);
         errorTitle = text(context, R.string.gboard_patches_frosted_glass_error_title);
@@ -156,6 +156,8 @@ public final class GboardFrostedGlassSettingsFeature
                                 GboardPatchesSettingsContract.refresh(host);
                                 requestRestart(host);
                             })));
+            addContrastTintRow(rows, host, context, preferences, enabled, false);
+            addContrastTintRow(rows, host, context, preferences, enabled, true);
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode, opacity);
             addTransparencyRows(rows, host, context, enabled, true,
                     GboardFrostedGlassSettings.readKeyTransparencyMode(preferences),
@@ -206,6 +208,32 @@ public final class GboardFrostedGlassSettingsFeature
         } catch (Throwable failure) {
             Log.w(TAG, "Unable to open the frosted glass FAQ", failure);
         }
+    }
+
+    private void addContrastTintRow(java.util.List<GboardPatchesSettingsContract.Row> rows,
+            GboardPatchesSettingsContract.FeatureHost host, Context context,
+            SharedPreferences preferences, boolean enabled, boolean dark) {
+        String title = text(context, dark ? R.string.gboard_patches_miglass_dark_tint_title
+                : R.string.gboard_patches_miglass_light_tint_title);
+        String summary = text(context, R.string.gboard_patches_miglass_contrast_tint_summary);
+        int percent = GboardFrostedGlassSettings.readContrastTint(preferences, dark);
+        rows.add(new GboardPatchesSettingsContract.SelectorRow(title, summary, percent + "%", enabled,
+                () -> GboardPatchesSettingsContract.showTextInputDialog(host, title, opacityHint,
+                        Integer.toString(percent), value -> {
+                            try {
+                                int parsed = Integer.parseInt(value.trim());
+                                if (parsed < 0 || parsed > 100) {
+                                    GboardPatchesSettingsContract.showMessage(host, opacityHint);
+                                    return;
+                                }
+                                if (!GboardFrostedGlassSettings.writeContrastTint(context, dark, parsed))
+                                    Log.w(TAG, "Failed to persist MiGlass contrast tint");
+                                GboardPatchesSettingsContract.refresh(host);
+                                requestRestart(host);
+                            } catch (NumberFormatException invalid) {
+                                GboardPatchesSettingsContract.showMessage(host, opacityHint);
+                            }
+                        })));
     }
 
     private void addTransparencyRows(java.util.List<GboardPatchesSettingsContract.Row> rows,

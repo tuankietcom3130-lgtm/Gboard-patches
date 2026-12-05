@@ -513,6 +513,8 @@ public final class GboardFrostedGlassRuntime {
                 state.roundedRadiiDp =
                         GboardRoundedKeyboardRuntime.resolveEffectiveRadiiDp(KEYBOARD_ROOT_TAG);
                 state.miGlass.setRoundedRadii(state.roundedRadiiDp);
+                state.miGlass.setContrastTints(GboardFrostedGlassSettingsRuntime.contrastTint(false),
+                        GboardFrostedGlassSettingsRuntime.contrastTint(true));
                 state.settingsLoaded = true;
                 state.settingsLoadedAt = SystemClock.uptimeMillis();
             }
@@ -580,12 +582,12 @@ public final class GboardFrostedGlassRuntime {
                     common = state.oemPanel.prepareClipboard(window, state.miGlass, popupTarget, inputArea);
                     if (common != null) {
                         state.miGlass.setScope("nav=OEM-single-panel; " + state.oemPanel.reason);
-                        boolean accepted = state.miGlass.apply(window, common, radiusPx,
+                        boolean accepted = state.miGlass.applyBacking(window, common, radiusPx,
                                 isBoundedKeyboardRoot(window, common), cross,
                                 state.lastGlassDark, "last-keyboard-theme");
                         if (accepted && state.popupPaint.apply(window, popupWindow, popup, popupTarget,
                                 true, radiusPx, state.lastGlassDark, "shared-keyboard", cross)) {
-                            state.oemPanel.hideStock();
+                            state.oemPanel.hideStock(state.miGlass);
                             state.clipboardPendingSince = 0;
                             state.ready = true;
                             state.miGlass.setScope("nav=OEM-single-panel; " + state.oemPanel.reason
@@ -1078,9 +1080,9 @@ public final class GboardFrostedGlassRuntime {
             if (unified != null) {
                 panel.clear(window, state.miGlass);
                 state.miGlass.setScope("nav=OEM-single-panel; " + oem.reason);
-                if (state.miGlass.apply(window, unified, radiusPx, isBoundedKeyboardRoot(window, unified), cross,
+                if (state.miGlass.applyBacking(window, unified, radiusPx, isBoundedKeyboardRoot(window, unified), cross,
                         theme.dark, theme.source)) {
-                    oem.hideStock();
+                    oem.hideStock(state.miGlass);
                     return true;
                 }
                 oem.reject(window, state.miGlass, state.miGlass.decision());
@@ -1119,7 +1121,7 @@ public final class GboardFrostedGlassRuntime {
                 if (surface != null) {
                     state.miGlass.setScope("nav=single-panel " + surface.getWidth() + "x"
                             + surface.getHeight() + ", padding=" + padding + "; " + oem.reason);
-                    if (state.miGlass.apply(window, surface, radiusPx,
+                    if (state.miGlass.applyBacking(window, surface, radiusPx,
                             isBoundedKeyboardRoot(window, surface), cross,
                             theme.dark, theme.source)) return true;
                     reason = "nav stock: " + state.miGlass.decision();

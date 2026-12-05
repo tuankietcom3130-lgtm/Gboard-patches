@@ -17,6 +17,25 @@ public final class GboardFrostedGlassSettings {
     public static final String PREF_KEY_SEAMLESS_NAV_BAR_ENABLED = "pref_seamless_nav_bar_enabled";
     public static final boolean DEFAULT_SEAMLESS_NAV_BAR_ENABLED = true;
     public static final String PREF_KEY_MATCH_BOTTOM_COLOR = "pref_miglass_match_oem_bottom_color";
+    public static final String PREF_KEY_LIGHT_TINT = "pref_miglass_light_tint_percent";
+    public static final String PREF_KEY_DARK_TINT = "pref_miglass_dark_tint_percent";
+    public static final int DEFAULT_LIGHT_TINT = 40;
+    public static final int DEFAULT_DARK_TINT = 60;
+
+    public static int readContrastTint(SharedPreferences preferences, boolean dark) {
+        int fallback = dark ? DEFAULT_DARK_TINT : DEFAULT_LIGHT_TINT;
+        if (preferences == null) return fallback;
+        try {
+            Object raw = preferences.getAll().get(dark ? PREF_KEY_DARK_TINT : PREF_KEY_LIGHT_TINT);
+            return sanitizeOpacity(raw instanceof Number n ? n.intValue()
+                    : Integer.parseInt(String.valueOf(raw)));
+        } catch (Throwable ignored) { return fallback; }
+    }
+
+    public static boolean writeContrastTint(Context context, boolean dark, int percent) {
+        return context != null && editor(context)
+                .putInt(dark ? PREF_KEY_DARK_TINT : PREF_KEY_LIGHT_TINT, sanitizeOpacity(percent)).commit();
+    }
 
     public static boolean readMatchBottomColorEnabled(SharedPreferences preferences) {
         Object value = preferences == null ? null : preferences.getAll().get(PREF_KEY_MATCH_BOTTOM_COLOR);

@@ -1251,4 +1251,7 @@
     <string name="gboard_patches_hide_long_press_accents_presets_apply">Áp dụng</string>
     <string name="gboard_patches_frosted_glass_match_bottom_color_title">Đồng bộ màu thanh Frequently</string>
     <string name="gboard_patches_frosted_glass_match_bottom_color_summary">Khi tắt MiGlass, lấy màu nền chủ đề Gboard cho thanh dưới Xiaomi và giữ icon dễ nhìn. Không làm mờ.</string>
+    <string name="gboard_patches_miglass_light_tint_title">Lớp màu kính sáng</string>
+    <string name="gboard_patches_miglass_dark_tint_title">Lớp màu kính tối</string>
+    <string name="gboard_patches_miglass_contrast_tint_summary">Tăng tương phản bằng lớp màu trên mặt kính chung. 0% tắt lớp màu; giá trị cao làm nền phía sau ít hiện rõ hơn.</string>
 </resources>

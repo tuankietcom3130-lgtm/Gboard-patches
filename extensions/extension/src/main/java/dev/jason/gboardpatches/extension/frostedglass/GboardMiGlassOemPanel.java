@@ -57,6 +57,7 @@ final class GboardMiGlassOemPanel {
     }
 
     private final GboardMiGlassOemColor stockColor = new GboardMiGlassOemColor();
+    private final GboardMiGlassOemColor glassIcons = new GboardMiGlassOemColor();
 
     void clearColor() { stockColor.clear(); }
 
@@ -437,8 +438,21 @@ final class GboardMiGlassOemPanel {
         p.topMargin = y - frame.getPaddingTop();
         return p;
     }
-    void hideStock() {
+    void hideStock(GboardMiGlassBackend.Session glass) {
         if (paint == null) return;
+        // Only correct the two verified stock icons when dark tint is strong.
+        // Keep gesture handling, alpha state and the toolbar fill ownership intact.
+        if (glass.hasStrongDarkTint() && bottom != null && popupManager != null) {
+            try {
+                Object left = field(popupManager, null, "sLeftButton");
+                Object right = field(popupManager, null, "sRightButton");
+                Object states = field(popupManager, null, "sBottomIconStates");
+                View l = left instanceof View v && descendant(v, bottom) ? v : null;
+                View r = right instanceof View v && descendant(v, bottom) ? v : null;
+                glassIcons.applyIconTints(true, new View[]{l, r},
+                        states instanceof int[][] a ? a : null);
+            } catch (Throwable ignored) { glassIcons.clearIconTints(); }
+        } else glassIcons.clearIconTints();
         for (View v : paint) {
             Drawable d = v.getBackground();
             if (d == null) continue;
@@ -454,6 +468,7 @@ final class GboardMiGlassOemPanel {
         fail(w, glass, why);
     }
     private void restorePaint() {
+        glassIcons.clearIconTints();
         for (Map.Entry<Drawable,Integer> e : alphas.entrySet())
             try { e.getKey().setAlpha(e.getValue()); } catch (Throwable ignored) {}
         alphas.clear();

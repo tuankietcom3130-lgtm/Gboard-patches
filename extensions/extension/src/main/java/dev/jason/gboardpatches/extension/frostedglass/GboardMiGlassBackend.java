@@ -5,6 +5,7 @@
  */
 package dev.jason.gboardpatches.extension.frostedglass;
 
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
@@ -119,6 +120,65 @@ final class GboardMiGlassBackend {
         private float[] roundedRadiiDp;
         private String cornerStatus = "corners=stock";
         private String toolbarStatus = "toolbarInset=stock";
+        private int lightTintPercent, darkTintPercent;
+        private View tintTarget;
+        private ColorDrawable tintFill;
+        private String tintStatus = "contrastTint=off";
+        void setContrastTints(int light, int dark) {
+            lightTintPercent = Math.max(0, Math.min(100, light));
+            darkTintPercent = Math.max(0, Math.min(100, dark));
+        }
+        boolean hasStrongDarkTint() {
+            return applied && dark && tintTarget == target && tintFill != null
+                    && target != null && target.getForeground() == tintFill
+                    && (tintFill.getColor() >>> 24) >= 140;
+        }
+        private void clearTint() {
+            View old = tintTarget;
+            ColorDrawable fill = tintFill;
+            tintTarget = null;
+            tintFill = null;
+            tintStatus = "contrastTint=off";
+            if (old != null && fill != null && old.getForeground() == fill) {
+                old.setForeground(null);
+                old.invalidate();
+            }
+        }
+        /** The synthetic backing is an empty View behind all key and OEM content.
+         * Never attach a foreground to the actual keyboard root or popup. */
+        private void updateTint(View backing, boolean night, boolean ownedBacking) {
+            try {
+                int percent = night ? darkTintPercent : lightTintPercent;
+                if (!ownedBacking || backing.getClass() != View.class || percent == 0) {
+                    clearTint();
+                    if (!ownedBacking && percent != 0) tintStatus = "contrastTint=stock (no isolated backing)";
+                    return;
+                }
+                if (tintTarget != backing) clearTint();
+                if (backing.getForeground() != tintFill) {
+                    clearTint();
+                    if (backing.getForeground() != null) {
+                        tintStatus = "contrastTint=stock (foreground already owned)";
+                        return;
+                    }
+                }
+                int rgb = night ? 0x000000 : 0xa0a0a0;
+                int argb = (Math.round(percent * 255f / 100f) << 24) | rgb;
+                if (tintFill == null) {
+                    tintTarget = backing;
+                    tintFill = new ColorDrawable(argb);
+                    backing.setForeground(tintFill);
+                } else if (tintFill.getColor() != argb) {
+                    tintFill.setColor(argb);
+                    backing.invalidate();
+                }
+                tintStatus = "contrastTint=" + (night ? "dark:" : "light:") + percent
+                        + "%/#" + Integer.toHexString(argb);
+            } catch (Throwable failure) {
+                step(this::clearTint);
+                tintStatus = "contrastTint=stock; " + GboardMiGlassStatus.reason(failure);
+            }
+        }
         void setToolbarStatus(String value) { toolbarStatus = value; }
 
         void setRoundedRadii(float[] radii) {
@@ -148,7 +208,7 @@ final class GboardMiGlassBackend {
         boolean owns(View view) { return view != null && target == view; }
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope)
-                + "; " + cornerStatus + "; " + toolbarStatus; }
+                + "; " + cornerStatus + "; " + toolbarStatus + "; " + tintStatus; }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
             report(window);
@@ -157,17 +217,24 @@ final class GboardMiGlassBackend {
 
         boolean apply(Window window, View root, int radius, boolean rootBounded,
                 boolean crossWindowBlur, boolean night, String themeSource) {
-            return applyInternal(window, root, radius, rootBounded, crossWindowBlur, night, themeSource, false);
+            return applyInternal(window, root, radius, rootBounded, crossWindowBlur, night, themeSource, false, false);
+        }
+
+        boolean applyBacking(Window window, View backing, int radius, boolean rootBounded,
+                boolean crossWindowBlur, boolean night, String themeSource) {
+            return applyInternal(window, backing, radius, rootBounded, crossWindowBlur,
+                    night, themeSource, false, true);
         }
 
         boolean applyPopup(Window window, View root, int radius, boolean crossWindowBlur,
                 boolean night, String themeSource) {
             // Caller verifies exact Xiaomi class, content identity, bounds and independent token.
-            return applyInternal(window, root, radius, true, crossWindowBlur, night, themeSource, true);
+            return applyInternal(window, root, radius, true, crossWindowBlur, night, themeSource, true, false);
         }
 
         private boolean applyInternal(Window window, View root, int radius, boolean rootBounded,
-                boolean crossWindowBlur, boolean night, String themeSource, boolean oemPopup) {
+                boolean crossWindowBlur, boolean night, String themeSource, boolean oemPopup,
+                boolean ownedBacking) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return refuse(window, "Android API below 31");
             if (root == null || !root.isAttachedToWindow() || root.getWidth() <= 0 || root.getHeight() <= 0) {
                 clear(window);
@@ -186,6 +253,7 @@ final class GboardMiGlassBackend {
             if (applied && target == root && token == currentToken && dark == night
                     && localRadius == radius) {
                 updateCorners(root);
+                updateTint(root, night, ownedBacking);
                 report(window);
                 return true;
             }
@@ -264,6 +332,7 @@ final class GboardMiGlassBackend {
                     throw new IllegalStateException("native state readback rejected");
                 }
                 updateCorners(root);
+                updateTint(root, night, ownedBacking);
                 root.invalidate();
                 applied = true;
                 final String accepted = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
@@ -293,6 +362,7 @@ final class GboardMiGlassBackend {
 
         private void release(Window window) {
             ++generation;
+            step(this::clearTint);
             step(corners::clear);
             cornerStatus = "corners=stock";
             View old = target;

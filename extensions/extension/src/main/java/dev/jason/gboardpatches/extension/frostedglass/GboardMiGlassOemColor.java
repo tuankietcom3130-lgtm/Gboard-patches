@@ -47,7 +47,12 @@ final class GboardMiGlassOemColor {
             fill.setColor(color);
         }
         appliedColor = color;
-        boolean dark = Color.luminance(color) < 0.179f;
+        applyIconTints(Color.luminance(color) < 0.179f, icons, states);
+        return true;
+    }
+
+    /** Tint only icon backgrounds; reusable for glass without owning the bar fill. */
+    void applyIconTints(boolean dark, View[] icons, int[][] states) {
         if (states != null && states.length == 2 && icons != null) {
             for (View icon : icons) {
                 if (icon == null || !icon.isAttachedToWindow()) continue;
@@ -77,10 +82,9 @@ final class GboardMiGlassOemColor {
                 }
             }
         }
-        return true;
     }
 
-    void clear() {
+    void clearIconTints() {
         for (Map.Entry<View, ColorStateList> e : ownedTints.entrySet()) {
             try {
                 View v = e.getKey();
@@ -90,6 +94,10 @@ final class GboardMiGlassOemColor {
         }
         ownedTints.clear();
         originalTints.clear();
+    }
+
+    void clear() {
+        clearIconTints();
         if (bar != null && fill != null && bar.getBackground() == fill) {
             try {
                 if (fill.getColor() == appliedColor) bar.setBackground(original);

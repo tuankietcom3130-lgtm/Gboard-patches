@@ -1,4 +1,4 @@
-name: Build Gboard MiGlass Test 21
+name: Build Gboard MiGlass Test 22
 on:
   push:
     branches: [miglass-test3]
@@ -22,24 +22,24 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :patches:buildAndroid generatePatchesList
-      - name: Verify Test 21 runtime in primary bundle
+      - name: Verify Test 22 runtime in primary bundle
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          p = Path("patches/build/libs/patches-4.7.18-miglass.21.mpp")
+          p = Path("patches/build/libs/patches-4.7.19-miglass.22.mpp")
           assert p.is_file(), p
           with zipfile.ZipFile(p) as z:
               dex = z.read("extensions/gboard-patches.rve")
-              for marker in (b"GboardMiGlass21", b"GboardMiGlassStatus", b"MiGlass T21", b"nav=OEM-single-panel", b"sClassLoader", b"live-wrapper", b"MiGlass temporarily suspended:", b"sClipboardWindow", b"sSwitchWindow", b"popup=clipboard-shared-transparent", b"pref_miglass_match_oem_bottom_color", b"OEM bottom=theme-color", b"popup=switch-rounded-stock-tint", b"clipboard common panel", b"findImeInputArea", b"popup=clipboard-revealing-shared-panel", b"cornersDp=", b"toolbarInset="):
+              for marker in (b"GboardMiGlass22", b"GboardMiGlassStatus", b"MiGlass T22", b"nav=OEM-single-panel", b"sClassLoader", b"live-wrapper", b"MiGlass temporarily suspended:", b"sClipboardWindow", b"sSwitchWindow", b"popup=clipboard-shared-transparent", b"pref_miglass_match_oem_bottom_color", b"OEM bottom=theme-color", b"popup=switch-rounded-stock-tint", b"clipboard common panel", b"findImeInputArea", b"popup=clipboard-revealing-shared-panel", b"cornersDp=", b"toolbarInset=", b"contrastTint=", b"pref_miglass_light_tint_percent", b"pref_miglass_dark_tint_percent"):
                   assert marker in dex, marker
-          print("Verified MiGlass Test 21 extension markers:", p)
+          print("Verified MiGlass Test 22 extension markers:", p)
           PY
       - name: Upload patch bundle
         uses: actions/upload-artifact@v4
         with:
-          name: Gboard-MiGlass-Test21-Morphe
+          name: Gboard-MiGlass-Test22-Morphe
           if-no-files-found: error
           path: |
-            patches/build/libs/patches-4.7.18-miglass.21.mpp
+            patches/build/libs/patches-4.7.19-miglass.22.mpp
             patches-list.json

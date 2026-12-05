@@ -20,6 +20,10 @@ public final class GboardFrostedGlassSettingsRuntime {
         } catch (Throwable ignored) { return false; }
     }
 
+    public static int contrastTint(boolean dark) {
+        return GboardFrostedGlassSettings.readContrastTint(prefs(), dark);
+    }
+
     public static boolean isEnabled() {
         try {
             return GboardFrostedGlassSettings.readEnabled(prefs());
