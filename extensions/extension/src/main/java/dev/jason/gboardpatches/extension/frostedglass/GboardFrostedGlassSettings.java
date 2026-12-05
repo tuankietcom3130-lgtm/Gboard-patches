@@ -21,9 +21,10 @@ public final class GboardFrostedGlassSettings {
     public static final String PREF_KEY_DARK_TINT = "pref_miglass_dark_tint_percent";
     public static final String[] TOOLBAR_KEYS = {
         "pref_miglass_toolbar_start_dp", "pref_miglass_toolbar_end_dp",
-        "pref_miglass_toolbar_top_dp", "pref_miglass_toolbar_spacing_dp"
+        "pref_miglass_toolbar_top_dp", "pref_miglass_toolbar_spacing_dp",
+        "pref_miglass_toolbar_bottom_dp"
     };
-    private static final int[] TOOLBAR_DEFAULTS = {4, 4, 4, 0};
+    private static final int[] TOOLBAR_DEFAULTS = {4, 4, 4, 0, 0};
     public static final String PREF_ADAPTIVE_MODE = "pref_miglass_adaptive_mode";
     public static final String PREF_ADAPTIVE_SYNC = "pref_miglass_adaptive_sync";
     public static int toolbarMax(int i) { return i == 3 ? 8 : 24; }

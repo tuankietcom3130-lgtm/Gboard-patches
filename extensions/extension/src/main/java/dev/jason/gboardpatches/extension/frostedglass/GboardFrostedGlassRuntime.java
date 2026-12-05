@@ -516,7 +516,7 @@ public final class GboardFrostedGlassRuntime {
                 state.lightTint=GboardFrostedGlassSettingsRuntime.contrastTint(false);
                 state.darkTint=GboardFrostedGlassSettingsRuntime.contrastTint(true);
                 state.miGlass.setContrastTints(state.lightTint,state.darkTint);
-                for(int i=0;i<4;i++)state.toolbarDp[i]=GboardFrostedGlassSettingsRuntime.toolbarDp(i);
+                for(int i=0;i<state.toolbarDp.length;i++)state.toolbarDp[i]=GboardFrostedGlassSettingsRuntime.toolbarDp(i);
                 state.adaptiveMode=GboardFrostedGlassSettingsRuntime.adaptiveMode();
                 state.adaptiveSync=GboardFrostedGlassSettingsRuntime.adaptiveSync();
                 state.settingsLoaded = true;
@@ -2324,7 +2324,7 @@ public final class GboardFrostedGlassRuntime {
         final GboardMiGlassOemPanel oemPanel = new GboardMiGlassOemPanel();
         final GboardMiGlassOemPopup popupPaint = new GboardMiGlassOemPopup();
         boolean lastGlassDark;
-        final int[] toolbarDp=new int[4];
+        final int[] toolbarDp=new int[5];
         int lightTint,darkTint;
         String adaptiveMode="off";
         boolean adaptiveSync=true;

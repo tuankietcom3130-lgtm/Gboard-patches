@@ -18,9 +18,9 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 /** Local-only diagnostic for the render backend, not keyboard input or editor data. */
 final class GboardMiGlassStatus {
-    static final String TAG = "GboardMiGlass24";
-    static final String BUILD = "MiGlass Test 24";
-    private static final String FILE = "miglass-test24-status.txt";
+    static final String TAG = "GboardMiGlass25";
+    static final String BUILD = "MiGlass Test 25";
+    private static final String FILE = "miglass-test25-status.txt";
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor();
     private static String last;
 
@@ -93,7 +93,7 @@ final class GboardMiGlassStatus {
             return pkg + "\nmask=0x" + Integer.toHexString(mask)
                     + " | MiGlass " + ((mask & 8) != 0 ? "allowed" : "not allowed")
                     + " | pass_blur=" + pass + " | cross-window blur=" + cross
-                    + "\nAdaptive native tone mapping: " + (GboardMiGlassAdaptive.supported(Build.VERSION.SDK_INT)?"Android 37 shader ABI; no sampling permission needed":"stock; shader ABI not verified");
+                    + "\nAdaptive native tone mapping: " + (GboardMiGlassAdaptive.supported(Build.VERSION.SDK_INT)?"Android 37 inverse-tone shader; no sampling permission needed":"stock; shader ABI not verified");
         } catch (Throwable failure) {
             return "Material probe unavailable: " + reason(failure);
         }

@@ -13,7 +13,7 @@ final class GboardMiGlassToolbarInset {
     private static final String HEADER = ".keyboard-header-area";
     private ViewGroup owned;
     private boolean relative;
-    private int stockStart,stockEnd,stockTop,writtenStart,writtenEnd,writtenTop;
+    private int stockStart,stockEnd,stockTop,stockBottom,writtenStart,writtenEnd,writtenTop,writtenBottom;
     private ViewGroup iconRow;
     private final Map<View,int[]> margins=new IdentityHashMap<>();
     private final int[] rootLocation = new int[2];
@@ -22,10 +22,23 @@ final class GboardMiGlassToolbarInset {
     private int start(View v) { return relative ? v.getPaddingStart() : v.getPaddingLeft(); }
     private int end(View v) { return relative ? v.getPaddingEnd() : v.getPaddingRight(); }
 
-    private void write(View v,int start,int end,int top) {
-        if(this.start(v)==start&&this.end(v)==end&&v.getPaddingTop()==top)return;
-        if(relative)v.setPaddingRelative(start,top,end,v.getPaddingBottom());
-        else v.setPadding(start,top,end,v.getPaddingBottom());
+    private void write(View v,int start,int end,int top,int bottom) {
+        if(this.start(v)==start&&this.end(v)==end&&v.getPaddingTop()==top&&v.getPaddingBottom()==bottom)return;
+        if(relative)v.setPaddingRelative(start,top,end,bottom);
+        else v.setPadding(start,top,end,bottom);
+    }
+    // Preserve room for the original contents. Both vertical edges have a
+    // quarter-height cap; combined extra padding never exceeds one third.
+    static int[] verticalExtras(int height,int stockTop,int stockBottom,int top,int bottom) {
+        int cap=Math.max(0,height/4);
+        top=Math.max(0,Math.min(cap,top));bottom=Math.max(0,Math.min(cap,bottom));
+        int budget=Math.max(0,Math.min(height/3,height/2-Math.max(0,stockTop)-Math.max(0,stockBottom)));
+        if(top+bottom>budget){
+            int total=top+bottom;
+            top=(int)((long)top*budget/total);
+            bottom=budget-top;
+        }
+        return new int[]{top,bottom};
     }
     private boolean iconOnly(View v,int max){
         if(v.getVisibility()!=View.VISIBLE||v.getWidth()<=0||v.getWidth()>max
@@ -118,9 +131,9 @@ final class GboardMiGlassToolbarInset {
         return null;
     }
 
-    String apply(View root,float[] radiiDp) { return apply(root,radiiDp,new int[]{4,4,4,0}); }
+    String apply(View root,float[] radiiDp) { return apply(root,radiiDp,new int[]{4,4,4,0,0}); }
     String apply(View root, float[] radiiDp,int[] dp) {
-        if (root == null || dp == null || dp.length != 4 || radiiDp == null || radiiDp.length != 4
+        if (root == null || dp == null || dp.length != 5 || radiiDp == null || radiiDp.length != 4
                 || !root.isShown() || !root.isAttachedToWindow() || root.getWidth() <= 0) {
             clear();
             return "toolbarInset=stock";
@@ -139,21 +152,26 @@ final class GboardMiGlassToolbarInset {
             stockStart = writtenStart = start(header);
             stockEnd = writtenEnd = end(header);
             stockTop=writtenTop=header.getPaddingTop();
+            stockBottom=writtenBottom=header.getPaddingBottom();
         } else {
             // Gboard may update stock padding when switching toolbar modes. Treat
             // only externally changed sides as a new baseline, never accumulate.
             if (start(header) != writtenStart) stockStart = start(header);
             if (end(header) != writtenEnd) stockEnd = end(header);
             if(header.getPaddingTop()!=writtenTop)stockTop=header.getPaddingTop();
+            if(header.getPaddingBottom()!=writtenBottom)stockBottom=header.getPaddingBottom();
         }
         int cap=Math.max(0,header.getWidth()/10);
         int nextStart=Math.max(stockStart,Math.min(cap,stockStart+Math.round(dp[0]*density)));
         int nextEnd=Math.max(stockEnd,Math.min(cap,stockEnd+Math.round(dp[1]*density)));
-        int nextTop=stockTop+Math.min(Math.round(dp[2]*density),Math.max(0,header.getHeight()/4));
-        writtenStart=nextStart;writtenEnd=nextEnd;writtenTop=nextTop;
-        write(header,nextStart,nextEnd,nextTop);
+        int[] vertical=verticalExtras(header.getHeight(),stockTop,stockBottom,
+                Math.round(dp[2]*density),Math.round(dp[4]*density));
+        int nextTop=stockTop+vertical[0],nextBottom=stockBottom+vertical[1];
+        writtenStart=nextStart;writtenEnd=nextEnd;writtenTop=nextTop;writtenBottom=nextBottom;
+        write(header,nextStart,nextEnd,nextTop,nextBottom);
         return "toolbarInset="+(nextStart-stockStart)+"/"+(nextEnd-stockEnd)+"/"+(nextTop-stockTop)
-                +"px; iconSpacing="+spacing(header,dp[3],density)+"; header="+header.getClass().getSimpleName();
+                +"px; toolbarBottom="+(nextBottom-stockBottom)+"px; iconSpacing="
+                +spacing(header,dp[3],density)+"; header="+header.getClass().getSimpleName();
     }
 
     void clear() {
@@ -162,7 +180,8 @@ final class GboardMiGlassToolbarInset {
         owned = null;
         if (header == null || relative != header.isPaddingRelative()) return;
         int s = start(header), e = end(header);
-        int t=header.getPaddingTop();
-        write(header,s==writtenStart?stockStart:s,e==writtenEnd?stockEnd:e,t==writtenTop?stockTop:t);
+        int t=header.getPaddingTop(),b=header.getPaddingBottom();
+        write(header,s==writtenStart?stockStart:s,e==writtenEnd?stockEnd:e,
+                t==writtenTop?stockTop:t,b==writtenBottom?stockBottom:b);
     }
 }

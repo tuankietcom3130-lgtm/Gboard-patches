@@ -24,21 +24,22 @@ final class GboardMiGlassAdaptive {
         float[] values=stock.clone();
         if(values.length!=42||"off".equals(mode)||strength<=0)return values;
         float k=Math.max(0,Math.min(100,strength))/100f;
-        // Preserve refraction, edge geometry, lighting, and native glass mask.
-        // Dark glyph palette needs shadow lift; white glyph palette needs
-        // bright-backdrop compression. This is continuous GPU tone mapping,
-        // not a Java light/dark theme switch.
+        // T24 used ascending cubic control points, so white backdrops
+        // stayed very bright. Reverse the tone response in the existing
+        // glyph palette: dark backdrop -> lighter glass, bright -> darker.
+        // This is a bounded tone map, not a host-theme detector or a glyph swap.
         if(darkPalette) {
-            values[0]=.04f; values[1]=.12f; values[2]=.26f; values[3]=.43f;
-            values[4]=Math.min(1f,.45f+.55f*k);
-            values[5]=1.15f; values[6]=0f;
-            values[7]=.20f+.55f*k; values[8]=.30f; values[9]=.85f;
+            values[0]=.36f; values[1]=.28f; values[2]=.16f; values[3]=.07f;
         } else {
-            values[0]=.60f; values[1]=.72f; values[2]=.86f; values[3]=.96f;
-            values[4]=Math.min(1f,.45f+.55f*k);
-            values[5]=1.15f; values[6]=.04f;
-            values[7]=0f; values[8]=.30f; values[9]=.85f;
+            values[0]=.92f; values[1]=.77f; values[2]=.62f; values[3]=.47f;
         }
+        // Basic (65) yields a strong inverse response; Advanced may blend
+        // more of the native backdrop back in. Zero returns the stock preset.
+        values[4]=Math.min(1f,.72f+.28f*k);
+        values[5]=1.05f; values[6]=0f;
+        // The OEM darker stage runs BEFORE the cubic. Disable it here so it
+        // does not map bright source pixels into the shadow-lifting part.
+        values[7]=0f; values[8]=.30f; values[9]=.85f;
         return values;
     }
 }

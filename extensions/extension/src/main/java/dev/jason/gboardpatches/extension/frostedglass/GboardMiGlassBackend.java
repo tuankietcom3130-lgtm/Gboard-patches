@@ -135,7 +135,7 @@ final class GboardMiGlassBackend {
                 activeAdaptive=mode;activeStrength=strength;
                 adaptiveStatus="off".equals(mode)
                         ? ("off".equals(requestedAdaptive)?"adaptive=off":"adaptive=stock (unverified shader ABI)")
-                        : "adaptive=native-luma/"+mode+"; palette="+(night?"dark":"light")
+                        : "adaptive=native-inverse/"+mode+"; palette="+(night?"dark":"light")
                                 +"; strength="+strength+"; profile-sent";
             } catch (ReflectiveOperationException failure) {
                 if ("off".equals(mode)) throw failure;
