@@ -41,6 +41,7 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 import androidx.annotation.RequiresApi;
 
 import dev.jason.gboardpatches.extension.flagsettings.GboardFlagRuntimeContext;
+import dev.jason.gboardpatches.extension.roundedkeyboard.GboardRoundedKeyboardRuntime;
 
 /** Android public-API runtime for a bounded IME background blur. */
 @RequiresApi(Build.VERSION_CODES.S)
@@ -508,6 +509,9 @@ public final class GboardFrostedGlassRuntime {
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent();
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
                 state.navigationEnabled = GboardFrostedGlassSettingsRuntime.isSeamlessNavBarEnabled();
+                // Reuse the exact Rounded Keyboard preferences and TL/TR/BL/BR order.
+                state.miGlass.setRoundedRadii(
+                        GboardRoundedKeyboardRuntime.resolveEffectiveRadiiDp(KEYBOARD_ROOT_TAG));
                 state.settingsLoaded = true;
                 state.settingsLoadedAt = SystemClock.uptimeMillis();
             }

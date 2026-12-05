@@ -115,6 +115,20 @@ final class GboardMiGlassBackend {
         private boolean attemptedDark;
         private String decision = "MiGlass not attempted";
         private String scope = "";
+        private final GboardMiGlassCornerClip corners = new GboardMiGlassCornerClip();
+        private float[] roundedRadiiDp;
+        private String cornerStatus = "corners=stock";
+
+        void setRoundedRadii(float[] radii) {
+            roundedRadiiDp = radii == null ? null : radii.clone();
+        }
+        private void updateCorners(View view) {
+            try { cornerStatus = corners.apply(view, roundedRadiiDp); }
+            catch (Throwable failure) {
+                step(corners::clear);
+                cornerStatus = "corners=stock; " + GboardMiGlassStatus.reason(failure);
+            }
+        }
         private final boolean ownsWindowType;
         private final boolean publishesStatus;
 
@@ -131,7 +145,8 @@ final class GboardMiGlassBackend {
         boolean isDark() { return dark; }
         boolean owns(View view) { return view != null && target == view; }
         void setScope(String value) { scope = value; }
-        String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope); }
+        String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope)
+                + "; " + cornerStatus; }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
             report(window);
@@ -168,6 +183,7 @@ final class GboardMiGlassBackend {
             }
             if (applied && target == root && token == currentToken && dark == night
                     && localRadius == radius) {
+                updateCorners(root);
                 report(window);
                 return true;
             }
@@ -245,6 +261,7 @@ final class GboardMiGlassBackend {
                         || getMode(root, "getMiViewBlurMode") != 1 || !passEnabled(root)) {
                     throw new IllegalStateException("native state readback rejected");
                 }
+                updateCorners(root);
                 root.invalidate();
                 applied = true;
                 final String accepted = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
@@ -274,6 +291,8 @@ final class GboardMiGlassBackend {
 
         private void release(Window window) {
             ++generation;
+            step(corners::clear);
+            cornerStatus = "corners=stock";
             View old = target;
             if (old != null && touched) {
                 // Xiaomi LR1/d;->y converts null to float[0] for resetting its shader.
