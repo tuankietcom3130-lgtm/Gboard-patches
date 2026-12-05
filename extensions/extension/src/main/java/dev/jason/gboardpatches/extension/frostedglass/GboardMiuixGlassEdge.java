@@ -24,6 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RuntimeShader;
@@ -321,6 +323,10 @@ final class GboardMiuixGlassEdge {
         private Shadows shadows;
         private final IdentityHashMap<Drawable,HiddenCircle> buttonFills=new IdentityHashMap<>();
         private View buttonView;
+        private ImageView glyphView;
+        private android.graphics.ColorFilter originalGlyphFilter,ownedGlyphFilter;
+        private int glyphColor;
+        private Drawable glyphDrawable;
         private static final ColorStateList CLEAR_COLOR=ColorStateList.valueOf(Color.TRANSPARENT);
         // A StateListDrawable can reset the selected child's alpha. Remove the
         // independent body's color instead. Never change the glyph or mask.
@@ -495,7 +501,12 @@ final class GboardMiuixGlassEdge {
             RectF bounds=circleBounds(v,d);
             if(bounds!=null&&sameCircle(bounds,area))out.put(d,Boolean.TRUE);
         }
+        private void restoreGlyph(){
+            if(glyphView!=null&&glyphView.getColorFilter()==ownedGlyphFilter)glyphView.setColorFilter(originalGlyphFilter);
+            glyphView=null;glyphDrawable=null;ownedGlyphFilter=null;originalGlyphFilter=null;
+        }
         private void restoreButton(){
+            restoreGlyph();
             for(HiddenCircle item:buttonFills.values())try{item.restore();}catch(Throwable ignored){}
             if(buttonView!=null)buttonView.invalidate();
             buttonFills.clear();buttonView=null;
@@ -520,6 +531,71 @@ final class GboardMiuixGlassEdge {
                 if(item.hide())count++;
             }
             return count;
+        }
+        // Only a separately mounted, visible ImageView glyph is eligible.
+        // A full-size composite drawable may contain its own disk; never recolor it.
+        private ImageView independentGlyph(View v,RectF disk,View owner,int depth){
+            if(depth>8||!v.isShown())return null;
+            if(v instanceof ImageView image&&image.getDrawable()!=null){
+                Drawable d=image.getDrawable();
+                if(buttonFills.containsKey(d)||d instanceof ColorDrawable||d instanceof GradientDrawable
+                        ||d instanceof ShapeDrawable||d instanceof LayerDrawable||d instanceof DrawableContainer
+                        ||d instanceof DrawableWrapper)return null;
+                int[] a=new int[2],b=new int[2];
+                image.getLocationInWindow(a);owner.getLocationInWindow(b);
+                RectF bounds=new RectF(d.getBounds());
+                if(bounds.isEmpty())return null;
+                image.getImageMatrix().mapRect(bounds);
+                bounds.offset(a[0]-b[0]+image.getPaddingLeft(),a[1]-b[1]+image.getPaddingTop());
+                if(bounds.width()<=0||bounds.height()<=0||bounds.width()>disk.width()*.85f
+                        ||bounds.height()>disk.height()*.85f||!disk.contains(bounds))return null;
+                return image;
+            }
+            if(v instanceof ViewGroup group){
+                ImageView found=null;
+                for(int i=0;i<group.getChildCount();i++){
+                    ImageView next=independentGlyph(group.getChildAt(i),disk,owner,depth+1);
+                    if(next!=null){if(found!=null)return null;found=next;}
+                }
+                return found;
+            }
+            return null;
+        }
+        private Integer peerColor(View v,View excluded,int depth){
+            if(depth>20||v==excluded||!v.isShown())return null;
+            if(v instanceof ImageView image&&image.getDrawable()!=null&&v.getWidth()>0&&v.getHeight()>0
+                    &&!v.isSelected()&&!v.isActivated()){
+                Integer color=null;
+                if(image.getColorFilter() instanceof PorterDuffColorFilter filter&&Build.VERSION.SDK_INT>=29)
+                    color=filter.getColor();
+                else if(image.getImageTintList()!=null)
+                    color=image.getImageTintList().getColorForState(image.getDrawableState(),image.getImageTintList().getDefaultColor());
+                if(color!=null&&Color.alpha(color)>100&&Color.luminance(color|0xff000000)<.85f
+                        &&Math.abs(Color.red(color)-Color.green(color))<45
+                        &&Math.abs(Color.red(color)-Color.blue(color))<45)return color;
+            }
+            if(v instanceof ViewGroup g)for(int i=0;i<g.getChildCount();i++){
+                Integer color=peerColor(g.getChildAt(i),excluded,depth+1);
+                if(color!=null)return color;
+            }
+            return null;
+        }
+        private String syncGlyph(Circle c,ViewGroup header,boolean dark){
+            ImageView image=independentGlyph(c.view,c.area,c.view,0);
+            if(image==null){restoreGlyph();return "glyph=stock-unresolved";}
+            Integer color=peerColor(header,c.view,0);
+            if(color==null){restoreGlyph();return "glyph=stock-no-peer";}
+            if(glyphView!=image||glyphDrawable!=image.getDrawable()){
+                restoreGlyph();glyphView=image;glyphDrawable=image.getDrawable();
+                originalGlyphFilter=image.getColorFilter();
+            }else if(image.getColorFilter()!=ownedGlyphFilter){
+                originalGlyphFilter=image.getColorFilter();ownedGlyphFilter=null;
+            }
+            if(ownedGlyphFilter==null||glyphColor!=color){
+                glyphColor=color;ownedGlyphFilter=new PorterDuffColorFilter(color,PorterDuff.Mode.SRC_IN);
+                image.setColorFilter(ownedGlyphFilter);
+            }
+            return "glyph=peer-tint";
         }
         private void noteTrailingCandidates(View v,ViewGroup header,int[] origin,float d,StringBuilder b){
             if(b.length()>420||!v.isShown()||!v.isAttachedToWindow())return;
@@ -569,7 +645,7 @@ final class GboardMiuixGlassEdge {
             e.edge.configure(c.area,radii,density,true,dark,strength,color(null,dark),null);
             e.restoreClip(c.view);e.edge.style(smoothing,false); // circle has no continuous-mask divergence
             e.pass=pass;e.toolbar=true;
-            trailingStatus="trailing=shared-glass/"+c.layer+"/"+c.fill.getClass().getSimpleName()+"/state-fills="+stateFills+"; selected="+c.view.isSelected()+"; activated="+c.view.isActivated();
+            trailingStatus="trailing=shared-glass/"+c.layer+"/"+c.fill.getClass().getSimpleName()+"/state-fills="+stateFills+"; selected="+c.view.isSelected()+"; activated="+c.view.isActivated()+"; "+syncGlyph(c,header,dark);
         }
         void clearShadows(){
             if(shadowHost!=null&&shadows!=null)shadowHost.getOverlay().remove(shadows);

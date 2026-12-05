@@ -176,6 +176,46 @@ final class GboardMiGlassToolbarInset {
 
     ViewGroup currentHeader() { return owned; }
 
+    // Translation, clipboard and other expanded headers can move the toolbar
+    // below the first 16dp of the keyboard. That top limit belongs to *padding*
+    // ownership, not to optical effects. Do not relax the layout mutation.
+    ViewGroup effectHeader(View root) {
+        if(root==null||!root.isShown()||!root.isAttachedToWindow()||root.getWidth()<=0)return null;
+        float density=root.getResources().getDisplayMetrics().density;
+        root.getLocationInWindow(rootLocation);
+        ViewGroup found=findEffectHeader(root,root,density,0,false);
+        if(found!=null)return found;
+        // Exact holder resource name is already used by SecondToolbarRuntime.
+        return findEffectHeader(root,root,density,0,true);
+    }
+    private ViewGroup findEffectHeader(View v,View root,float density,int depth,boolean holder) {
+        if(depth>24||!v.isShown()||!v.isAttachedToWindow()
+                ||v.getWindowToken()!=root.getWindowToken())return null;
+        if(v instanceof ViewGroup g){
+            boolean match=HEADER.equals(v.getTag());
+            if(holder){
+                match=false;
+                if(v.getId()!=View.NO_ID)try{
+                    match="keyboard_header_view_holder".equals(v.getResources().getResourceEntryName(v.getId()));
+                }catch(Throwable ignored){}
+            }
+            if(match&&g.getChildCount()>0&&v.getHeight()>0
+                    &&v.getHeight()<=Math.round(192f*density)&&v.getWidth()>0){
+                v.getLocationInWindow(headerLocation);
+                int left=headerLocation[0]-rootLocation[0],top=headerLocation[1]-rootLocation[1];
+                int right=root.getWidth()-left-v.getWidth();
+                if(left>=0&&right>=0&&left<=Math.round(12f*density)
+                        &&right<=Math.round(12f*density)&&top>=0
+                        &&top+v.getHeight()<=root.getHeight())return g;
+            }
+            for(int i=0;i<g.getChildCount();i++){
+                ViewGroup result=findEffectHeader(g.getChildAt(i),root,density,depth+1,holder);
+                if(result!=null)return result;
+            }
+        }
+        return null;
+    }
+
     void clear() {
         restoreMargins();
         ViewGroup header = owned;

@@ -1725,7 +1725,7 @@ public final class GboardFrostedGlassRuntime {
                                 state.miuixDark, state.miuixKeyStrength, false);
                 }
             }
-            state.miuixKeys.applyTrailing(state.toolbarInset.currentHeader(),state.miuixDark,
+            state.miuixKeys.applyTrailing(state.toolbarInset.effectHeader(root),state.miuixDark,
                     state.miuixKeyStrength,state.customKeyOpacity);
             state.miGlass.setMiuixKeysStatus(state.miuixKeys.end(root));
         } catch (Throwable ignored) {
