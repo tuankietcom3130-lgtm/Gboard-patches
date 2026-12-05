@@ -129,6 +129,7 @@ final class GboardMiGlassBackend {
         }
 
         boolean isActive() { return applied; }
+        boolean owns(View view) { return view != null && target == view; }
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope); }
         private boolean refuse(Window window, String reason) {

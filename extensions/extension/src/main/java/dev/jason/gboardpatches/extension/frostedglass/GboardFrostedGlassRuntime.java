@@ -621,7 +621,7 @@ public final class GboardFrostedGlassRuntime {
             updateNativeNavigation(window, root, radiusPx, state);
             return true;
         }
-        state.nativeStrip.clear(window);
+        state.nativePanel.clear(window, state.miGlass);
         if (state.navigation.nativeOwned) state.navigation.clear();
         boolean navigationApplied = false;
         if (applied && state.navigationEnabled) {
@@ -835,17 +835,13 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static boolean applyNativeGlass(Window window, View root, int radiusPx, State state) {
-        return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root),
-                canUseBackgroundBlur(window.getContext()));
-    }
-
-    private static void updateNativeNavigation(Window window, View root, int radiusPx, State state) {
+        NativeGlassPanel panel = state.nativePanel;
+        boolean cross = canUseBackgroundBlur(window.getContext());
         View input = state.navigationEnabled
-                ? NavigationSurface.navigationInput(root, state.location, state.inputLocation) : null;
-        boolean ready = false;
+                ? NavigationSurface.navigationInput(root, state.location, state.inputLocation, panel.surface) : null;
         String reason = !state.navigationEnabled ? "nav disabled by setting"
                 : input == null ? "nav stock: " + NavigationSurface.rejectReason : "nav pending";
-        if (input instanceof ViewGroup group) {
+        if (input instanceof android.widget.FrameLayout frame) {
             int left = state.location[0] - state.inputLocation[0];
             int top = state.location[1] - state.inputLocation[1];
             int padding = input.getPaddingBottom();
@@ -854,115 +850,173 @@ public final class GboardFrostedGlassRuntime {
                     && input.isAttachedToWindow() && input.getWindowToken() == root.getWindowToken()
                     && isBoundedKeyboardRoot(window, root)) {
                 if (!state.navigation.nativeOwned) state.navigation.clear();
-                ready = state.nativeStrip.update(window, group, radiusPx);
-                reason = state.nativeStrip.reason;
-                if (ready) {
-                    state.navigation.takeOverNative(input);
-                    if (state.settingsLoaded && !state.nativeNavStylingRejected
-                            && (!Boolean.TRUE.equals(state.seamlessGlass)
-                            || state.seamlessWindowAlpha >= 0 || state.structurePass == state.pass)) {
-                        state.seamlessWindowAlpha = -1;
-                        if (GboardSeamlessNavBarRuntime.onFrostedSurfaceApplied(window)) {
-                            state.seamlessGlass = Boolean.TRUE;
-                        } else {
-                            state.nativeNavStylingRejected = true;
-                            releaseWindowNavigation(window, state);
-                        }
-                    }
-                    if (state.nativeNavStylingRejected) reason += "; system nav styling rejected";
+                View surface = panel.prepare(window, state.miGlass, frame, root, top,
+                        root.getHeight() + padding);
+                reason = panel.reason;
+                if (surface != null) {
+                    state.miGlass.setScope("nav=single-panel " + surface.getWidth() + "x"
+                            + surface.getHeight() + ", padding=" + padding);
+                    if (state.miGlass.apply(window, surface, radiusPx,
+                            isBoundedKeyboardRoot(window, surface), cross)) return true;
+                    reason = "nav stock: " + state.miGlass.decision();
+                    panel.reject(window, state.miGlass, frame, reason);
                 }
             } else {
-                state.nativeStrip.clear(window);
+                panel.clear(window, state.miGlass);
                 reason = "nav stock: geometry mismatch, root=" + root.getWidth() + "x"
                         + root.getHeight() + ", input=" + input.getWidth() + "x" + input.getHeight()
                         + ", padding=" + padding + ", offset=" + left + "/" + top;
             }
         } else {
-            state.nativeStrip.clear(window);
+            panel.clear(window, state.miGlass);
         }
-        if (!ready) {
+        // While measuring or after rejection retain the proven keyboard-local material.
+        state.miGlass.setScope(reason);
+        return state.miGlass.apply(window, root, radiusPx, isBoundedKeyboardRoot(window, root), cross);
+    }
+
+    private static void updateNativeNavigation(Window window, View root, int radiusPx, State state) {
+        NativeGlassPanel panel = state.nativePanel;
+        boolean ready = state.navigationEnabled && panel.host != null
+                && state.miGlass.isActive() && state.miGlass.owns(panel.surface);
+        if (ready) {
+            state.navigation.takeOverNative(panel.host);
+            if (state.settingsLoaded && !state.nativeNavStylingRejected
+                    && (!Boolean.TRUE.equals(state.seamlessGlass)
+                    || state.seamlessWindowAlpha >= 0 || state.structurePass == state.pass)) {
+                state.seamlessWindowAlpha = -1;
+                if (GboardSeamlessNavBarRuntime.onFrostedSurfaceApplied(window)) {
+                    state.seamlessGlass = Boolean.TRUE;
+                } else {
+                    state.nativeNavStylingRejected = true;
+                    releaseWindowNavigation(window, state);
+                }
+            }
+        } else {
             state.navigation.clear();
             if (state.settingsLoaded) releaseWindowNavigation(window, state);
         }
         state.navigationJoined = false;
-        state.miGlass.setScope(reason);
         state.miGlass.report(window);
     }
 
-    /** A non-interactive overlay confined to the verified InputView bottom padding. */
-    private static final class NativeNavigationStrip {
-        private final GboardMiGlassBackend.Session glass = new GboardMiGlassBackend.Session(false, false);
-        private ViewGroup host;
-        private View strip;
+    /** One bounded backing child, behind keys and padding; never the full-height InputView. */
+    private static final class NativeGlassPanel {
+        private android.widget.FrameLayout host;
+        private View surface;
         private Object token;
-        private ViewGroup rejectedHost;
+        private boolean originalClipToPadding;
+        private android.widget.FrameLayout rejectedHost;
         private Object rejectedToken;
+        private int expectedWidth, expectedHeight, expectedPadding;
+        private int pendingPasses;
         String reason = "nav not attempted";
 
-        boolean update(Window window, ViewGroup input, int radiusPx) {
+        View prepare(Window window, GboardMiGlassBackend.Session glass,
+                android.widget.FrameLayout input, View root, int top, int height) {
             try {
                 Object nextToken = input.getWindowToken();
-                int width = input.getWidth(), height = input.getHeight(), padding = input.getPaddingBottom();
-                if (nextToken == null || width <= 0 || padding <= 0 || padding >= height) {
-                    clear(window);
-                    reason = "nav stock: strip not measured";
-                    return false;
+                int width = input.getWidth(), padding = input.getPaddingBottom();
+                if (nextToken == null || width <= 0 || height <= 0 || top < 0
+                        || (long) top + height != input.getHeight()
+                        || input.getPaddingLeft() != 0 || input.getPaddingRight() != 0
+                        || !isBoundedSurface(height, input.getResources().getDisplayMetrics().heightPixels)) {
+                    clear(window, glass);
+                    reason = "nav stock: single panel outside bounded geometry";
+                    return null;
                 }
-                if (input == rejectedHost && nextToken == rejectedToken) return false;
-                if (host != input || token != nextToken || strip == null) {
-                    clear(window);
+                if (input == rejectedHost && nextToken == rejectedToken) return null;
+                if (host != input || token != nextToken || surface == null
+                        || surface.getParent() != input) {
+                    clear(window, glass);
                     host = input;
                     token = nextToken;
-                    strip = new View(input.getContext());
-                    strip.setBackgroundColor(Color.TRANSPARENT);
-                    strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    strip.setFocusable(false);
-                    strip.setClickable(false);
-                    strip.setWillNotDraw(false);
-                    input.getOverlay().add(strip);
+                    originalClipToPadding = input.getClipToPadding();
+                    surface = new View(input.getContext());
+                    surface.setBackgroundColor(Color.TRANSPARENT);
+                    surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    surface.setFocusable(false);
+                    surface.setClickable(false);
+                    surface.setWillNotDraw(false);
+                    // FrameLayout positions this child behind the stock key holders.
+                    // The negative margin includes the existing padding without resizing siblings.
+                    input.setClipToPadding(false);
+                    input.addView(surface, 0, params(width, height, padding));
+                    expectedWidth = width;
+                    expectedHeight = height;
+                    expectedPadding = padding;
+                    pendingPasses = 0;
+                    reason = "nav pending: single panel layout";
                     input.postInvalidateOnAnimation();
+                    return null;
                 }
-                if (strip.getLeft() != 0 || strip.getTop() != height - padding
-                        || strip.getWidth() != width || strip.getHeight() != padding) {
-                    strip.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                            View.MeasureSpec.makeMeasureSpec(padding, View.MeasureSpec.EXACTLY));
-                    strip.layout(0, height - padding, width, height);
-                    strip.invalidate();
+                if (expectedWidth != width || expectedHeight != height || expectedPadding != padding) {
+                    expectedWidth = width;
+                    expectedHeight = height;
+                    expectedPadding = padding;
+                    pendingPasses = 0;
+                    surface.setLayoutParams(params(width, height, padding));
+                    reason = "nav pending: single panel relayout";
+                    input.postInvalidateOnAnimation();
+                    return null;
                 }
-                if (!strip.isAttachedToWindow() || strip.getWindowToken() != nextToken) {
-                    reason = "nav pending: overlay attachment";
-                    return false;
+                int[] panelLocation = new int[2];
+                int[] rootLocation = new int[2];
+                surface.getLocationInWindow(panelLocation);
+                root.getLocationInWindow(rootLocation);
+                boolean valid = surface.isAttachedToWindow() && surface.getWindowToken() == nextToken
+                        && surface.getParent() == input && input.indexOfChild(surface) == 0
+                        && surface.getLeft() == 0 && surface.getTop() == top
+                        && surface.getWidth() == width && surface.getHeight() == height
+                        && panelLocation[0] == rootLocation[0] && panelLocation[1] == rootLocation[1];
+                if (!valid) {
+                    if (++pendingPasses > 12) {
+                        reject(window, glass, input, "nav stock: single panel measured bounds mismatch");
+                    } else {
+                        reason = "nav pending: measured bounds " + surface.getWidth() + "x"
+                                + surface.getHeight() + " at " + surface.getLeft() + "/" + surface.getTop();
+                        input.postInvalidateOnAnimation();
+                    }
+                    return null;
                 }
-                if (!glass.apply(window, strip, radiusPx, isBoundedKeyboardRoot(window, strip),
-                        canUseBackgroundBlur(window.getContext()))) {
-                    String failure = glass.decision();
-                    clear(window);
-                    rejectedHost = input;
-                    rejectedToken = nextToken;
-                    reason = "nav stock: " + failure;
-                    return false;
-                }
-                reason = "nav=local-strip " + width + "x" + padding + ", " + glass.decision();
-                return true;
+                pendingPasses = 0;
+                if (input.getClipToPadding()) input.setClipToPadding(false);
+                reason = "nav single panel measured";
+                return surface;
             } catch (Throwable failure) {
-                clear(window);
-                rejectedHost = input;
-                rejectedToken = input.getWindowToken();
-                reason = "nav stock: " + GboardMiGlassStatus.reason(failure);
-                return false;
+                reject(window, glass, input, "nav stock: " + GboardMiGlassStatus.reason(failure));
+                return null;
             }
         }
 
-        void clear(Window window) {
-            // Unregister while still attached; never alter the primary window type.
-            glass.clear(window);
-            ViewGroup oldHost = host;
-            View oldStrip = strip;
+        private static android.widget.FrameLayout.LayoutParams params(int width, int height, int padding) {
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                    width, height, Gravity.BOTTOM | Gravity.LEFT);
+            lp.bottomMargin = -padding;
+            return lp;
+        }
+
+        void reject(Window window, GboardMiGlassBackend.Session glass,
+                android.widget.FrameLayout input, String why) {
+            Object nextToken = input.getWindowToken();
+            clear(window, glass);
+            rejectedHost = input;
+            rejectedToken = nextToken;
+            reason = why;
+        }
+
+        void clear(Window window, GboardMiGlassBackend.Session glass) {
+            View oldSurface = surface;
+            android.widget.FrameLayout oldHost = host;
+            boolean oldClip = originalClipToPadding;
+            if (glass.owns(oldSurface)) glass.clear(window);
+            surface = null;
             host = null;
-            strip = null;
             token = null;
-            if (oldHost != null && oldStrip != null) {
-                cleanupStep(() -> oldHost.getOverlay().remove(oldStrip));
+            pendingPasses = 0;
+            if (oldHost != null) {
+                if (oldSurface != null) cleanupStep(() -> oldHost.removeView(oldSurface));
+                cleanupStep(() -> oldHost.setClipToPadding(oldClip));
                 cleanupStep(oldHost::invalidate);
             }
         }
@@ -1621,7 +1675,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void clearBlurEffects(Window window, State state) {
-        cleanupStep(() -> state.nativeStrip.clear(window));
+        cleanupStep(() -> state.nativePanel.clear(window, state.miGlass));
         cleanupStep(() -> state.miGlass.clear(window));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && state.windowBlurApplied) {
             cleanupStep(() -> window.setBackgroundBlurRadius(0));
@@ -1771,7 +1825,7 @@ public final class GboardFrostedGlassRuntime {
                     && gradient.getShape() == GradientDrawable.RECTANGLE && gradient.getColor() != null);
         }
 
-        /** Suppress stock padding paint only when the small native overlay owns it. */
+        /** Suppress stock padding paint only when the unified native panel owns it. */
         void takeOverNative(View target) {
             if (input != target || !nativeOwned) {
                 clear();
@@ -1868,12 +1922,16 @@ public final class GboardFrostedGlassRuntime {
         static String rejectReason;
 
         private static View navigationInput(View root, int[] rootLocation, int[] inputLocation) {
-            View input = navigationInputOrNull(root, rootLocation, inputLocation);
+            return navigationInput(root, rootLocation, inputLocation, null);
+        }
+
+        private static View navigationInput(View root, int[] rootLocation, int[] inputLocation, View ownedPanel) {
+            View input = navigationInputOrNull(root, rootLocation, inputLocation, ownedPanel);
             if (input != null) rejectReason = null;
             return input;
         }
 
-        private static View navigationInputOrNull(View root, int[] rootLocation, int[] inputLocation) {
+        private static View navigationInputOrNull(View root, int[] rootLocation, int[] inputLocation, View ownedPanel) {
             if (root == null || !KEYBOARD_ROOT_TAG.equals(root.getTag())) {
                 rejectReason = "not the docked keyboard root";
                 return null;
@@ -1908,6 +1966,7 @@ public final class GboardFrostedGlassRuntime {
                     android.view.ViewGroup group = (android.view.ViewGroup) view;
                     for (int i = 0; i < group.getChildCount(); i++) {
                         View child = group.getChildAt(i);
+                        if (child == ownedPanel) continue;
                         if (child.getVisibility() == View.VISIBLE && child.getHeight() > 0
                                 && child.getBottom() > view.getHeight() - padding) {
                             rejectReason = "child in nav padding: " + child.getClass().getName()
@@ -1967,7 +2026,7 @@ public final class GboardFrostedGlassRuntime {
 
     private static final class State {
         final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
-        final NativeNavigationStrip nativeStrip = new NativeNavigationStrip();
+        final NativeGlassPanel nativePanel = new NativeGlassPanel();
         boolean nativeNavStylingRejected;
         final NavigationSurface navigation = new NavigationSurface();
         final Drawable originalBackground;
