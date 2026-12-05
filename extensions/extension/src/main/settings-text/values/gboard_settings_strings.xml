@@ -1270,4 +1270,8 @@
     <string name="gboard_patches_miglass_adaptive_sync">Sync shared clipboard glass</string>
     <string name="gboard_patches_miglass_adaptive_sync_summary">Use the same native adaptive shader on the shared clipboard panel. Off restores the fixed keyboard palette. Frequently and keyboard share one glass panel.</string>
     <string name="gboard_patches_miglass_toolbar_bottom">Toolbar bottom padding</string>
+    <string name="gboard_patches_miuix_glass_shell_title">Miuix Glass edge — keyboard</string>
+    <string name="gboard_patches_miuix_glass_shell_summary">Original Miuix AGSL edge on the shared rounded backing. Android 13+. 0 disables the edge.</string>
+    <string name="gboard_patches_miuix_glass_key_title">Miuix Glass edge — keycaps</string>
+    <string name="gboard_patches_miuix_glass_key_summary">Original Miuix AGSL on existing visible key/button fills. Android 13+. 0 disables the edge.</string>
 </resources>

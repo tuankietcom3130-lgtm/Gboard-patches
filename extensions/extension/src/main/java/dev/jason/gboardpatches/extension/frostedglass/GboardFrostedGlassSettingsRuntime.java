@@ -14,6 +14,10 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    public static int miuixStrength(boolean keys) {
+        return GboardFrostedGlassSettings.readMiuixStrength(prefs(), keys);
+    }
+
     public static int toolbarDp(int i) { return GboardFrostedGlassSettings.toolbarDp(prefs(), i); }
     public static String adaptiveMode() { return GboardFrostedGlassSettings.adaptiveMode(prefs()); }
     public static boolean adaptiveSync() { return GboardFrostedGlassSettings.adaptiveSync(prefs()); }

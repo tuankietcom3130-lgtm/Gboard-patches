@@ -513,6 +513,8 @@ public final class GboardFrostedGlassRuntime {
                 state.roundedRadiiDp =
                         GboardRoundedKeyboardRuntime.resolveEffectiveRadiiDp(KEYBOARD_ROOT_TAG);
                 state.miGlass.setRoundedRadii(state.roundedRadiiDp);
+                state.miGlass.setMiuixStrength(GboardFrostedGlassSettingsRuntime.miuixStrength(false));
+                state.miuixKeyStrength = GboardFrostedGlassSettingsRuntime.miuixStrength(true);
                 state.lightTint=GboardFrostedGlassSettingsRuntime.contrastTint(false);
                 state.darkTint=GboardFrostedGlassSettingsRuntime.contrastTint(true);
                 state.miGlass.setContrastTints(state.lightTint,state.darkTint);
@@ -573,6 +575,8 @@ public final class GboardFrostedGlassRuntime {
             android.widget.PopupWindow popupWindow = state.oemPanel.currentPopup(window, popup);
             View popupTarget = GboardMiGlassOemPopup.target(popupWindow, popup);
             if ("clipboard".equals(popup)) {
+                state.miuixKeys.clear();
+                state.miGlass.setMiuixKeysStatus("miuixKeys=clipboard");
                 if (state.clipboardRejected) { state.ready = true; return; }
                 boolean cross = canUseBackgroundBlur(context);
                 View inputArea = GboardMiGlassOemPopup.inputArea(popupWindow, window);
@@ -1347,6 +1351,7 @@ public final class GboardFrostedGlassRuntime {
             }
             if (joined) shape = shape.withoutBottomCorners();
             GlassTheme glassTheme = resolveGlassTheme(window, keyboardRoot, original, state);
+            state.miuixDark = glassTheme.dark;
             state.miGlass.setAdaptiveMode(state.adaptiveMode);
             applyThemeOpacity(decor, keyboardRoot, customOpacity, state);
             // MiGlass is an optional native backend, never layered over the stock blur drawable.
@@ -1680,6 +1685,43 @@ public final class GboardFrostedGlassRuntime {
                 applySurfaceOpacity(view, customOpacity, state);
             }
         }
+        updateMiuixKeys(root, state);
+    }
+
+    private static void updateMiuixKeys(View root, State state) {
+        try {
+            if (Build.VERSION.SDK_INT < 33 || state.miuixKeyStrength <= 0 || root == null) {
+                state.miuixKeys.clear();
+                state.miGlass.setMiuixKeysStatus("miuixKeys=off");
+                return;
+            }
+            state.miuixKeys.begin();
+            for (Target target : state.targets) {
+                if ((target.kinds & (TARGET_KEY | TARGET_ACTION_KEY)) == 0) continue;
+                View view = target.view.get();
+                if (view == null || !target.tag.equals(view.getTag()) || !view.isShown()
+                        || !view.isAttachedToWindow() || view.getWindowToken() != root.getWindowToken()) continue;
+                View ancestor = view;
+                while (ancestor != null && ancestor != root)
+                    ancestor = ancestor.getParent() instanceof View v ? v : null;
+                if (ancestor != root) continue;
+                boolean toolbar = target.tag.startsWith(".access-point-menu-icon");
+                Drawable fill = opacityTarget(view.getBackground());
+                if (!state.miuixKeys.apply(view, view.getBackground(), fill, false,
+                        state.miuixDark, state.miuixKeyStrength, toolbar)
+                        && view instanceof android.widget.ImageView image
+                        && (target.kinds & TARGET_ACTION_KEY) != 0) {
+                    Drawable shape = opacityTarget(image.getDrawable());
+                    if (shape instanceof GradientDrawable || shape instanceof ColorDrawable)
+                        state.miuixKeys.apply(view, image.getDrawable(), shape, true,
+                                state.miuixDark, state.miuixKeyStrength, false);
+                }
+            }
+            state.miGlass.setMiuixKeysStatus(state.miuixKeys.end());
+        } catch (Throwable ignored) {
+            cleanupStep(() -> state.miuixKeys.clear());
+            state.miGlass.setMiuixKeysStatus("miuixKeys=stock");
+        }
     }
 
     private static void applySurfaceOpacity(View view, int customOpacity, State state) {
@@ -1885,6 +1927,8 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void restoreLocalBackground(State state) {
+        cleanupStep(() -> state.miuixKeys.clear());
+        state.miGlass.setMiuixKeysStatus("miuixKeys=off");
         restoreKeyOpacity(state);
         state.navigation.clear();
         state.navigationJoined = false;
@@ -2319,6 +2363,9 @@ public final class GboardFrostedGlassRuntime {
     private static final class State {
         final GboardMiGlassBackend.Session miGlass = new GboardMiGlassBackend.Session();
         final GboardMiGlassToolbarInset toolbarInset = new GboardMiGlassToolbarInset();
+        final GboardMiuixGlassEdge.Keys miuixKeys = new GboardMiuixGlassEdge.Keys();
+        int miuixKeyStrength;
+        boolean miuixDark;
         float[] roundedRadiiDp;
         final NativeGlassPanel nativePanel = new NativeGlassPanel();
         final GboardMiGlassOemPanel oemPanel = new GboardMiGlassOemPanel();

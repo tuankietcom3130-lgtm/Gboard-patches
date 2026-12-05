@@ -1267,4 +1267,8 @@
     <string name="gboard_patches_miglass_adaptive_sync">Đồng bộ kính clipboard</string>
     <string name="gboard_patches_miglass_adaptive_sync_summary">Dùng cùng shader thích ứng native trên khung clipboard chung. Tắt sẽ dùng kính cố định theo chủ đề bàn phím. Frequently và bàn phím dùng chung một khung kính.</string>
     <string name="gboard_patches_miglass_toolbar_bottom">Lề dưới thanh công cụ</string>
+    <string name="gboard_patches_miuix_glass_shell_title">Viền kính Miuix — bàn phím</string>
+    <string name="gboard_patches_miuix_glass_shell_summary">Shader viền AGSL gốc của Miuix trên khung kính chung. Android 13 trở lên. 0 để tắt viền.</string>
+    <string name="gboard_patches_miuix_glass_key_title">Viền kính Miuix — từng phím</string>
+    <string name="gboard_patches_miuix_glass_key_summary">Shader AGSL gốc của Miuix trên nền phím và nút có sẵn. Android 13 trở lên. 0 để tắt viền.</string>
 </resources>

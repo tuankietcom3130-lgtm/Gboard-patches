@@ -55,6 +55,19 @@ public final class GboardFrostedGlassSettings {
     public static boolean writeAdaptiveSync(Context c, boolean v) {
         return c != null && editor(c).putBoolean(PREF_ADAPTIVE_SYNC, v).commit();
     }
+    public static final String PREF_MIUIX_SHELL = "pref_miuix_glass_shell_strength";
+    public static final String PREF_MIUIX_KEYS = "pref_miuix_glass_key_strength";
+    public static int readMiuixStrength(SharedPreferences p, boolean keys) {
+        try {
+            Object raw = p == null ? null : p.getAll().get(keys ? PREF_MIUIX_KEYS : PREF_MIUIX_SHELL);
+            return sanitizeOpacity(raw instanceof Number n ? n.intValue() : Integer.parseInt(String.valueOf(raw)));
+        } catch (Throwable ignored) { return 100; }
+    }
+    public static boolean writeMiuixStrength(Context c, boolean keys, int strength) {
+        return c != null && editor(c).putInt(keys ? PREF_MIUIX_KEYS : PREF_MIUIX_SHELL,
+                sanitizeOpacity(strength)).commit();
+    }
+
     public static final int DEFAULT_LIGHT_TINT = 40;
     public static final int DEFAULT_DARK_TINT = 60;
 

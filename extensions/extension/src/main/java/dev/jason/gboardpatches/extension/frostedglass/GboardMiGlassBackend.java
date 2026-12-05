@@ -119,6 +119,22 @@ final class GboardMiGlassBackend {
         private final GboardMiGlassCornerClip corners = new GboardMiGlassCornerClip();
         private float[] roundedRadiiDp;
         private String cornerStatus = "corners=stock";
+        private final GboardMiuixGlassEdge.Shell miuixShell = new GboardMiuixGlassEdge.Shell();
+        private int miuixShellStrength;
+        private String miuixShellStatus = "miuixEdge=off";
+        private String miuixKeysStatus = "miuixKeys=off";
+        void setMiuixStrength(int value) { miuixShellStrength = Math.max(0, Math.min(100, value)); }
+        void setMiuixKeysStatus(String value) { miuixKeysStatus = value; }
+        private void updateMiuixEdge(View view, boolean night, boolean ownedBacking) {
+            try {
+                miuixShellStatus = miuixShell.apply(view, roundedRadiiDp, night, miuixShellStrength,
+                        ownedBacking && view.getClass() == View.class && view.getClipToOutline()
+                                && cornerStatus.startsWith("cornersDp="));
+            } catch (Throwable failure) {
+                step(miuixShell::clear);
+                miuixShellStatus = "miuixEdge=stock";
+            }
+        }
         private String toolbarStatus = "toolbarInset=stock";
         private int lightTintPercent, darkTintPercent;
         private String requestedAdaptive="off", activeAdaptive="off";
@@ -240,7 +256,8 @@ final class GboardMiGlassBackend {
         boolean owns(View view) { return view != null && target == view; }
         void setScope(String value) { scope = value; }
         String decision() { return decision + (scope.isEmpty() ? "" : "; " + scope)
-                + "; " + cornerStatus + "; " + toolbarStatus + "; " + tintStatus + "; " + adaptiveStatus; }
+                + "; " + cornerStatus + "; " + toolbarStatus + "; " + tintStatus + "; " + adaptiveStatus
+                + "; " + miuixShellStatus + "; " + miuixKeysStatus; }
         private boolean refuse(Window window, String reason) {
             decision = "MiGlass fallback: " + reason;
             report(window);
@@ -292,6 +309,7 @@ final class GboardMiGlassBackend {
                 }
                 updateCorners(root);
                 updateTint(root, night, ownedBacking);
+                updateMiuixEdge(root, night, ownedBacking);
                 report(window);
                 return true;
             }
@@ -372,6 +390,7 @@ final class GboardMiGlassBackend {
                 }
                 updateCorners(root);
                 updateTint(root, night, ownedBacking);
+                updateMiuixEdge(root, night, ownedBacking);
                 root.invalidate();
                 applied = true;
                 final String accepted = "MiGlass native state accepted; mask=0x" + Integer.toHexString(mask)
@@ -401,6 +420,8 @@ final class GboardMiGlassBackend {
 
         private void release(Window window) {
             ++generation;
+            step(miuixShell::clear);
+            miuixShellStatus = "miuixEdge=off";
             step(this::clearTint);
             step(corners::clear);
             cornerStatus = "corners=stock";
