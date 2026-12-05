@@ -4,6 +4,7 @@
 package dev.jason.gboardpatches.extension.frostedglass;
 
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -561,15 +562,38 @@ final class GboardMiuixGlassEdge {
             }
             return null;
         }
+        private ColorFilter sampledPeerFilter;
+        private Integer sampledPeerColor;
+        // PorterDuffColorFilter#getColor is not public in the Android SDK.
+        // Render only a synthetic white pixel through the existing filter using
+        // public APIs; never capture the keyboard, glyph artwork or other apps.
+        // Cache by immutable filter identity so ordinary pre-draw passes do not allocate.
+        private Integer samplePeerFilter(PorterDuffColorFilter filter){
+            if(sampledPeerFilter==filter)return sampledPeerColor;
+            sampledPeerFilter=filter;sampledPeerColor=null;
+            Bitmap pixel=null;
+            try{
+                pixel=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888);
+                Paint probe=new Paint();
+                probe.setColor(Color.WHITE);
+                probe.setColorFilter(filter);
+                new Canvas(pixel).drawRect(0f,0f,1f,1f,probe);
+                sampledPeerColor=pixel.getPixel(0,0);
+            }catch(Throwable ignored){
+                // Fall back to the public ImageView tint list or leave stock.
+            }finally{if(pixel!=null)pixel.recycle();}
+            return sampledPeerColor;
+        }
         private Integer peerColor(View v,View excluded,int depth){
             if(depth>20||v==excluded||!v.isShown())return null;
             if(v instanceof ImageView image&&image.getDrawable()!=null&&v.getWidth()>0&&v.getHeight()>0
                     &&!v.isSelected()&&!v.isActivated()){
                 Integer color=null;
-                if(image.getColorFilter() instanceof PorterDuffColorFilter filter&&Build.VERSION.SDK_INT>=29)
-                    color=filter.getColor();
-                else if(image.getImageTintList()!=null)
-                    color=image.getImageTintList().getColorForState(image.getDrawableState(),image.getImageTintList().getDefaultColor());
+                ColorStateList tint=image.getImageTintList();
+                if(image.getColorFilter() instanceof PorterDuffColorFilter filter)
+                    color=samplePeerFilter(filter);
+                if(color==null&&tint!=null)
+                    color=tint.getColorForState(image.getDrawableState(),tint.getDefaultColor());
                 if(color!=null&&Color.alpha(color)>100&&Color.luminance(color|0xff000000)<.85f
                         &&Math.abs(Color.red(color)-Color.green(color))<45
                         &&Math.abs(Color.red(color)-Color.blue(color))<45)return color;
