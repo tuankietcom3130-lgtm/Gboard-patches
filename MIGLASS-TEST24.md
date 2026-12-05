@@ -1,0 +1,9 @@
+# T24 — native adaptive tone mapping (experimental Android 37)
+
+T23 device report confirmed READ_FRAME_BUFFER was unavailable. Remove the composition sampling listener, hidden API compile stub and permission checks. No screen capture, permission changes or firmware modifications.
+
+Evidence: user-supplied Android 37 libhwui.so BuildID 2e1908f20556f1a1a7fd33bb17dc5bc3, framework.jar classes2/classes4. JNI RenderNode.setMiGlass ([F)Z at 0x9c2830 requires exactly 42 floats; copies 168 bytes. BackgroundBlurBlendProperties::setGlassFilterParam 0xa81610 stores these at +0x20c, onSyncProperties 0xa7f800 copies to +0x410. MiGlass::onMakeBackground 0xa92b30 converts floats 0–3 to cubic coefficients; 4 is amount. applyGlassColorProcess 0xa9d290 sets uLuminanceCoeffs, uLuminanceAmount, uSaturation (5), uBrightness (6), uDarker (7) and uDarkerRange (8–9). The embedded shader at 0xa19ee samples its existing small/big blurred textures and computes luma. No CPU readback is needed.
+
+T24 changes only floats 0–9, preserving the original geometry/lighting/blur/remaining Xiaomi profile. Basic uses 65% native contrast strength; Advanced uses the existing light/dark tint percentage (0 restores stock native profile without foreground). Light keyboard palette lifts shadows; dark keyboard palette compresses highlights. In adaptive mode remove the fixed backing foreground tint. Profile parameters are experimental; they do not automatically switch keyboard glyphs or the global theme. Android SDK 37 only, other SDKs retain T22 tint. Status reports profile-sent, not measured luminance or confirmed visual result. Clipboard shares the adaptive setting when sync is enabled; Frequently remains one panel. Toolbar unchanged.
+
+The source/ABI mapping is verified offline against supplied binaries; the resulting visual behavior and ROM variants need device validation.

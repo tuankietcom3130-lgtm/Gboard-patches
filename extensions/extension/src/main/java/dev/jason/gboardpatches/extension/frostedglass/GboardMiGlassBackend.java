@@ -121,10 +121,30 @@ final class GboardMiGlassBackend {
         private String cornerStatus = "corners=stock";
         private String toolbarStatus = "toolbarInset=stock";
         private int lightTintPercent, darkTintPercent;
-        private Boolean adaptivePaletteDark;
-        private int adaptivePercent=-1;
+        private String requestedAdaptive="off", activeAdaptive="off";
+        private int activeStrength=-1;
         private String adaptiveStatus="adaptive=off";
-        void setAdaptive(Boolean palette,int percent,String status){adaptivePaletteDark=palette;adaptivePercent=percent;adaptiveStatus=status;}
+        void setAdaptiveMode(String mode) { requestedAdaptive=mode; }
+        private void updateShader(View view,boolean night) throws ReflectiveOperationException {
+            String mode=GboardMiGlassAdaptive.mode(Build.VERSION.SDK_INT,requestedAdaptive);
+            int strength=GboardMiGlassAdaptive.strength(mode,night?darkTintPercent:lightTintPercent);
+            if (activeAdaptive.equals(mode)&&activeStrength==strength) return;
+            float[] stock=profile(night);
+            try {
+                setShader(view,GboardMiGlassAdaptive.profile(stock,night,mode,strength));
+                activeAdaptive=mode;activeStrength=strength;
+                adaptiveStatus="off".equals(mode)
+                        ? ("off".equals(requestedAdaptive)?"adaptive=off":"adaptive=stock (unverified shader ABI)")
+                        : "adaptive=native-luma/"+mode+"; palette="+(night?"dark":"light")
+                                +"; strength="+strength+"; profile-sent";
+            } catch (ReflectiveOperationException failure) {
+                if ("off".equals(mode)) throw failure;
+                setShader(view,stock);
+                activeAdaptive="off";activeStrength=0;
+                adaptiveStatus="adaptive=stock (native profile rejected)";
+            }
+            view.invalidate();
+        }
         private View tintTarget;
         private ColorDrawable tintFill;
         private String tintStatus = "contrastTint=off";
@@ -133,7 +153,7 @@ final class GboardMiGlassBackend {
             darkTintPercent = Math.max(0, Math.min(100, dark));
         }
         boolean hasStrongDarkTint() {
-            return applied && (adaptivePaletteDark!=null?adaptivePaletteDark:dark) && tintTarget == target && tintFill != null
+            return applied && dark && tintTarget == target && tintFill != null
                     && target != null && target.getForeground() == tintFill
                     && (tintFill.getColor() >>> 24) >= 140;
         }
@@ -152,8 +172,15 @@ final class GboardMiGlassBackend {
          * Never attach a foreground to the actual keyboard root or popup. */
         private void updateTint(View backing, boolean night, boolean ownedBacking) {
             try {
-                boolean palette=adaptivePaletteDark!=null?adaptivePaletteDark:night;
-                int percent=adaptivePercent>=0?adaptivePercent:palette?darkTintPercent:lightTintPercent;
+                // The native shader now owns contrast. A fixed foreground would
+                // conceal the response of the shared backing to its backdrop.
+                if (!"off".equals(activeAdaptive)) {
+                    clearTint();
+                    tintStatus="contrastTint=native-tone-map";
+                    return;
+                }
+                boolean palette=night;
+                int percent=palette?darkTintPercent:lightTintPercent;
                 if (!ownedBacking || backing.getClass() != View.class || percent == 0) {
                     clearTint();
                     if (!ownedBacking && percent != 0) tintStatus = "contrastTint=stock (no isolated backing)";
@@ -257,6 +284,12 @@ final class GboardMiGlassBackend {
             }
             if (applied && target == root && token == currentToken && dark == night
                     && localRadius == radius) {
+                try {
+                    updateShader(root,night);
+                } catch (ReflectiveOperationException failure) {
+                    release(window);
+                    return refuse(window,GboardMiGlassStatus.reason(failure));
+                }
                 updateCorners(root);
                 updateTint(root, night, ownedBacking);
                 report(window);
@@ -327,7 +360,8 @@ final class GboardMiGlassBackend {
                 int large = scaledRadius(LARGE, radius);
                 setInt(root, "setMiBackgroundBlurRadius", radius);
                 setRadii(root, small, large);
-                setShader(root, profile(night));
+                activeStrength=-1;
+                updateShader(root,night);
                 localRadius = radius;
                 if (getInt(root, "mMaterialType") != 1 || getInt(root, "mGlassSmallRadius") != small
                         || getInt(root, "mGlassBigRadius") != large
@@ -387,6 +421,7 @@ final class GboardMiGlassBackend {
             if (touched) Log.i(TAG, "MiGlass native state released");
             target = null;
             token = null;
+            activeAdaptive="off";activeStrength=-1;adaptiveStatus="adaptive=off";
             touched = touchedWindowType = touchedPassBlur = applied = false;
         }
         void clear(Window window) {

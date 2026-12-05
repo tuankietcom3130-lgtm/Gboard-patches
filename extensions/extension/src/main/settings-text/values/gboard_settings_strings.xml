@@ -1256,7 +1256,7 @@
     <string name="gboard_patches_frosted_glass_match_bottom_color_summary">When MiGlass is off, use the solid keyboard background color for the Xiaomi bottom bar and keep its icons readable. No blur.</string>
     <string name="gboard_patches_miglass_light_tint_title">Light glass contrast tint</string>
     <string name="gboard_patches_miglass_dark_tint_title">Dark glass contrast tint</string>
-    <string name="gboard_patches_miglass_contrast_tint_summary">Tint the shared glass behind the keyboard to improve contrast. 0% disables tint; higher values reduce backdrop visibility.</string>
+    <string name="gboard_patches_miglass_contrast_tint_summary">Fixed tint in Off mode; controls native contrast strength in Advanced mode. Basic uses fixed adaptive strength.</string>
     <string name="gboard_patches_miglass_toolbar_start">Toolbar start padding</string>
     <string name="gboard_patches_miglass_toolbar_end">Toolbar end padding</string>
     <string name="gboard_patches_miglass_toolbar_top">Toolbar top padding</string>
@@ -1264,9 +1264,9 @@
     <string name="gboard_patches_miglass_toolbar_summary">Extra spacing over stock. Zero keeps stock spacing; limited to available room.</string>
     <string name="gboard_patches_miglass_adaptive_title">Adaptive MiGlass</string>
     <string name="gboard_patches_miglass_adaptive_off">Off (keyboard theme)</string>
-    <string name="gboard_patches_miglass_adaptive_basic">Basic (light/dark)</string>
-    <string name="gboard_patches_miglass_adaptive_advanced">Advanced (adaptive tint)</string>
-    <string name="gboard_patches_miglass_adaptive_summary">Uses permitted backdrop luma only. If unavailable, keeps the keyboard theme. Preserves key glyph colors.</string>
+    <string name="gboard_patches_miglass_adaptive_basic">Basic (native tone mapping)</string>
+    <string name="gboard_patches_miglass_adaptive_advanced">Advanced (adjustable native contrast)</string>
+    <string name="gboard_patches_miglass_adaptive_summary">Continuously adapts the glass tone to the blurred backdrop using the Android 37 Xiaomi shader. Does not switch the keyboard theme or read the framebuffer. Other shader ABIs keep stock glass.</string>
     <string name="gboard_patches_miglass_adaptive_sync">Sync shared clipboard glass</string>
-    <string name="gboard_patches_miglass_adaptive_sync_summary">Reuse the last adaptive profile on the common clipboard panel. Off uses the keyboard palette. Frequently and keyboard always share one glass panel.</string>
+    <string name="gboard_patches_miglass_adaptive_sync_summary">Use the same native adaptive shader on the shared clipboard panel. Off restores the fixed keyboard palette. Frequently and keyboard share one glass panel.</string>
 </resources>

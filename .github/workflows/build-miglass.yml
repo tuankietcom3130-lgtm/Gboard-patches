@@ -1,4 +1,4 @@
-name: Build Gboard MiGlass Test 23
+name: Build Gboard MiGlass Test 24
 on:
   push:
     branches: [miglass-test3]
@@ -22,24 +22,26 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :patches:buildAndroid generatePatchesList
-      - name: Verify Test 23 runtime in primary bundle
+      - name: Verify Test 24 runtime in primary bundle
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          p = Path("patches/build/libs/patches-4.7.20-miglass.23.mpp")
+          p = Path("patches/build/libs/patches-4.7.21-miglass.24.mpp")
           assert p.is_file(), p
           with zipfile.ZipFile(p) as z:
               dex = z.read("extensions/gboard-patches.rve")
-              for marker in (b"GboardMiGlass23", b"GboardMiGlassStatus", b"MiGlass T23", b"nav=OEM-single-panel", b"sClassLoader", b"live-wrapper", b"MiGlass temporarily suspended:", b"sClipboardWindow", b"sSwitchWindow", b"popup=clipboard-shared-transparent", b"pref_miglass_match_oem_bottom_color", b"OEM bottom=theme-color", b"popup=switch-rounded-stock-tint", b"clipboard common panel", b"findImeInputArea", b"popup=clipboard-revealing-shared-panel", b"cornersDp=", b"toolbarInset=", b"contrastTint=", b"pref_miglass_light_tint_percent", b"pref_miglass_dark_tint_percent", b"pref_miglass_toolbar_start_dp", b"pref_miglass_toolbar_end_dp", b"pref_miglass_toolbar_top_dp", b"pref_miglass_toolbar_spacing_dp", b"pref_miglass_adaptive_mode", b"pref_miglass_adaptive_sync", b"GboardMiGlassAdaptive", b"iconSpacing="):
+              for marker in (b"GboardMiGlass24", b"GboardMiGlassStatus", b"MiGlass T24", b"nav=OEM-single-panel", b"sClassLoader", b"live-wrapper", b"MiGlass temporarily suspended:", b"sClipboardWindow", b"sSwitchWindow", b"popup=clipboard-shared-transparent", b"pref_miglass_match_oem_bottom_color", b"OEM bottom=theme-color", b"popup=switch-rounded-stock-tint", b"clipboard common panel", b"findImeInputArea", b"popup=clipboard-revealing-shared-panel", b"cornersDp=", b"toolbarInset=", b"contrastTint=", b"pref_miglass_light_tint_percent", b"pref_miglass_dark_tint_percent", b"pref_miglass_toolbar_start_dp", b"pref_miglass_toolbar_end_dp", b"pref_miglass_toolbar_top_dp", b"pref_miglass_toolbar_spacing_dp", b"pref_miglass_adaptive_mode", b"pref_miglass_adaptive_sync", b"GboardMiGlassAdaptive", b"adaptive=native-luma/", b"contrastTint=native-tone-map", b"iconSpacing="):
                   assert marker in dex, marker
-          print("Verified MiGlass Test 23 extension markers:", p)
+              assert b"GboardMiGlassSamplingCallback" not in dex
+              assert b"READ_FRAME_BUFFER" not in dex
+          print("Verified MiGlass Test 24 extension markers:", p)
           PY
       - name: Upload patch bundle
         uses: actions/upload-artifact@v4
         with:
-          name: Gboard-MiGlass-Test23-Morphe
+          name: Gboard-MiGlass-Test24-Morphe
           if-no-files-found: error
           path: |
-            patches/build/libs/patches-4.7.20-miglass.23.mpp
+            patches/build/libs/patches-4.7.21-miglass.24.mpp
             patches-list.json

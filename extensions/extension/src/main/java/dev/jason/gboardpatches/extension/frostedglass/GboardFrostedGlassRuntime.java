@@ -210,7 +210,6 @@ public final class GboardFrostedGlassRuntime {
         }
         ++state.layoutGeneration;
         state.hiding = true;
-        cleanupStep(() -> state.adaptive.pause());
         if (state.blurCommitRedraw != null) {
             state.blurCommitPending = true;
         }
@@ -574,7 +573,6 @@ public final class GboardFrostedGlassRuntime {
             android.widget.PopupWindow popupWindow = state.oemPanel.currentPopup(window, popup);
             View popupTarget = GboardMiGlassOemPopup.target(popupWindow, popup);
             if ("clipboard".equals(popup)) {
-                state.adaptive.pause();
                 if (state.clipboardRejected) { state.ready = true; return; }
                 boolean cross = canUseBackgroundBlur(context);
                 View inputArea = GboardMiGlassOemPopup.inputArea(popupWindow, window);
@@ -588,12 +586,12 @@ public final class GboardFrostedGlassRuntime {
                     common = state.oemPanel.prepareClipboard(window, state.miGlass, popupTarget, inputArea);
                     if (common != null) {
                         state.miGlass.setScope("nav=OEM-single-panel; " + state.oemPanel.reason);
-                        if(!state.adaptiveSync)state.miGlass.setAdaptive(null,-1,"adaptive=popup-stock-palette");
+                        state.miGlass.setAdaptiveMode(state.adaptiveSync?state.adaptiveMode:"off");
                         boolean accepted = state.miGlass.applyBacking(window, common, radiusPx,
                                 isBoundedKeyboardRoot(window, common), cross,
-                                state.adaptiveSync?state.lastGlassDark:state.lastPaletteDark, "shared-keyboard");
+                                state.lastGlassDark, "shared-keyboard");
                         if (accepted && state.popupPaint.apply(window, popupWindow, popup, popupTarget,
-                                true, radiusPx, state.adaptiveSync?state.lastGlassDark:state.lastPaletteDark, "shared-keyboard", cross)) {
+                                true, radiusPx, state.lastGlassDark, "shared-keyboard", cross)) {
                             state.oemPanel.hideStock(state.miGlass);
                             state.clipboardPendingSince = 0;
                             state.ready = true;
@@ -1349,15 +1347,7 @@ public final class GboardFrostedGlassRuntime {
             }
             if (joined) shape = shape.withoutBottomCorners();
             GlassTheme glassTheme = resolveGlassTheme(window, keyboardRoot, original, state);
-            final boolean palette=glassTheme.dark;
-            state.lastPaletteDark=palette;
-            state.adaptive.update(window,keyboardRoot,state.adaptiveMode,palette,
-                    palette?state.darkTint:state.lightTint,()->{
-                        if(isCurrent(window,state)&&!state.hiding)applyUnlocked(window,window.getContext(),state);
-                    });
-            state.miGlass.setAdaptive(state.adaptive.hasSample()?palette:null,
-                    state.adaptive.tintPercent(),state.adaptive.status());
-            if(state.adaptive.hasSample())glassTheme=new GlassTheme(state.adaptive.dark(),"adaptive-backdrop");
+            state.miGlass.setAdaptiveMode(state.adaptiveMode);
             applyThemeOpacity(decor, keyboardRoot, customOpacity, state);
             // MiGlass is an optional native backend, never layered over the stock blur drawable.
             if (state.localBlurDrawable == null && state.localRenderNode == null
@@ -1972,8 +1962,7 @@ public final class GboardFrostedGlassRuntime {
 
     private static void clearBlurEffects(Window window, State state) {
         cleanupStep(() -> state.toolbarInset.clear());
-        cleanupStep(() -> state.adaptive.clear());
-        state.miGlass.setAdaptive(null,-1,"adaptive=off");
+        state.miGlass.setAdaptiveMode("off");
         state.miGlass.setToolbarStatus("toolbarInset=stock");
         cleanupStep(() -> state.oemPanel.clearColor());
         cleanupStep(() -> state.popupPaint.clear(window));
@@ -2334,12 +2323,11 @@ public final class GboardFrostedGlassRuntime {
         final NativeGlassPanel nativePanel = new NativeGlassPanel();
         final GboardMiGlassOemPanel oemPanel = new GboardMiGlassOemPanel();
         final GboardMiGlassOemPopup popupPaint = new GboardMiGlassOemPopup();
-        boolean lastGlassDark,lastPaletteDark;
+        boolean lastGlassDark;
         final int[] toolbarDp=new int[4];
         int lightTint,darkTint;
         String adaptiveMode="off";
         boolean adaptiveSync=true;
-        final GboardMiGlassAdaptive adaptive=new GboardMiGlassAdaptive();
         long popupSince;
         long clipboardPendingSince;
         boolean clipboardRejected;
